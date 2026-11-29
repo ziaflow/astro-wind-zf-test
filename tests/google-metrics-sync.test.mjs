@@ -32,14 +32,21 @@ test('real provider rows map to existing unique keys and reruns use merge upsert
   };
   await run(env, fetcher, () => {});
   await run(env, fetcher, () => {});
-  assert.equal(writes.length, 4);
-  assert.deepEqual(writes[0].body, writes[2].body);
-  assert.equal(writes[0].body[0].avg_engagement_time_sec, 20);
-  assert.equal(writes[1].body[0].page_path, '/?q=a');
-  assert.match(writes[0].url, /on_conflict=date,page_path$/);
-  assert.match(writes[1].url, /on_conflict=date,page_path,query$/);
-  assert.equal(writes[0].options.headers.Prefer, 'resolution=merge-duplicates,return=minimal');
-  assert.ok(writes.every((w) => !w.url.includes('snapshots')));
+  const metrics = writes.filter((w) => !w.url.includes('snapshots'));
+  const coverage = writes.filter((w) => w.url.includes('snapshots'));
+  assert.equal(metrics.length, 4);
+  assert.equal(coverage.length, 4);
+  assert.deepEqual(metrics[0].body, metrics[2].body);
+  assert.deepEqual(
+    coverage.map((w) => w.body[0].source),
+    ['ga4', 'gsc', 'ga4', 'gsc']
+  );
+  assert.ok(coverage.every((w) => w.body[0].payload.coverage === 'daily-import-v1'));
+  assert.equal(metrics[0].body[0].avg_engagement_time_sec, 20);
+  assert.equal(metrics[1].body[0].page_path, '/?q=a');
+  assert.match(metrics[0].url, /on_conflict=date,page_path$/);
+  assert.match(metrics[1].url, /on_conflict=date,page_path,query$/);
+  assert.equal(metrics[0].options.headers.Prefer, 'resolution=merge-duplicates,return=minimal');
 });
 test('provider failure is redacted, independent source still runs, job fails', async () => {
   const logs = [];
@@ -75,7 +82,8 @@ test('thresholded GA4 reports never write misleading daily values', async () => 
         if (url.includes('oauth2')) return json({ access_token: 'token' });
         if (url.includes('analyticsdata')) return json({ metadata: { subjectToThresholding: true } });
         if (url.includes('webmasters')) return json({ rows: [] });
-        assert.fail('no writes');
+        assert.ok(url.includes('analytics_source_snapshots'));
+        return new Response(null, { status: 201 });
       },
       () => {}
     ),
@@ -97,7 +105,7 @@ test('combines HTTP and HTTPS rows without losing clicks or impressions', async 
             { keys: ['https://ziaflow.com/page', 'query'], clicks: 3, impressions: 30, ctr: 0.1, position: 8 },
           ],
         });
-      writes.push(JSON.parse(options.body));
+      if (!url.includes('analytics_source_snapshots')) writes.push(JSON.parse(options.body));
       return new Response(null, { status: 201 });
     },
     () => {}
@@ -123,10 +131,37 @@ test('refuses other collisions before writing Search Console data', async () => 
               { keys: ['https://www.ziaflow.com/page', 'query'], clicks: 1, impressions: 1, ctr: 1, position: 1 },
             ],
           });
-        assert.fail('colliding rows must not be written');
+        assert.ok(url.includes('analytics_source_snapshots'));
+        return new Response(null, { status: 201 });
       },
       () => {}
     ),
     /sync failed/
   );
+});
+
+test('only completed sources receive coverage markers, including empty responses', async () => {
+  const markers = [];
+  await assert.rejects(
+    run(
+      env,
+      async (url, options) => {
+        if (url.includes('oauth2')) return json({ access_token: 'token' });
+        if (url.includes('analyticsdata')) return new Response(null, { status: 503 });
+        if (url.includes('webmasters')) return json({ rows: [] });
+        if (url.includes('analytics_source_snapshots')) {
+          markers.push(JSON.parse(options.body)[0]);
+          return new Response(null, { status: 201 });
+        }
+        assert.fail('unexpected write');
+      },
+      () => {}
+    ),
+    /sync failed/
+  );
+  assert.deepEqual(
+    markers.map((row) => row.source),
+    ['gsc']
+  );
+  assert.equal(markers[0].period_end, env.SYNC_END_DATE);
 });

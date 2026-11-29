@@ -190,6 +190,29 @@ export async function run(env = process.env, fetcher = fetch, log = console.log)
         }
         log(JSON.stringify({ source, date, status: rows.length ? 'success' : 'empty', rows_written: rows.length }));
       }
+      // A coverage marker is written only after every requested day, including empty
+      // responses, has been read and all nonempty rows have been persisted.
+      await request(
+        `${base}/rest/v1/analytics_source_snapshots?on_conflict=source,property,period_start,period_end,grain`,
+        [
+          {
+            source,
+            property: source === 'ga4' ? `properties/${env.GA4_PROPERTY_ID}` : 'sc-domain:ziaflow.com',
+            period_start: start,
+            period_end: end,
+            grain: 'period_aggregate',
+            captured_at: new Date().toISOString(),
+            payload: { coverage: 'daily-import-v1' },
+          },
+        ],
+        {
+          apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+          Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+          'Content-Type': 'application/json',
+          Prefer: 'resolution=merge-duplicates,return=minimal',
+        },
+        `${source} coverage`
+      );
     } catch (error) {
       failed = true;
       // Only messages constructed here are safe. Never log provider bodies or network errors.
