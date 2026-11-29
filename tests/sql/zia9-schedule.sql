@@ -9,7 +9,7 @@ create function cron.unschedule(n text) returns boolean language plpgsql as $$ b
 select cron.schedule('ziaflow-clarity-0017-1217','17 0,12 * * *','select clarity_private.invoke_sync();');
 \i /work/supabase/migrations/20261129203417_restore_clarity_schedule.sql
 do $$ begin
- if (select count(*) from cron.job) <> 5 or (select count(*) from clarity_private.zia9_added_jobs) <> 4 then raise exception 'incorrect restore'; end if;
+ if (select count(*) from cron.job) <> 3 or (select count(*) from clarity_private.zia9_added_jobs) <> 2 then raise exception 'incorrect restore'; end if;
 end $$;
 \i /work/supabase/rollback/zia9_restore_clarity_schedule.sql
 do $$ begin

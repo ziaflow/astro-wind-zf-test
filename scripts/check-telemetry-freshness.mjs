@@ -60,10 +60,10 @@ export async function run(env = process.env, fetcher = fetch) {
   const [clarity, gsc, ga4] = await Promise.all([
     read('clarity_sync_runs?select=finished_at&status=eq.success&order=finished_at.desc&limit=1'),
     read(
-      'analytics_source_snapshots?select=captured_at,period_start,period_end&source=eq.gsc&property=eq.sc-domain%3Aziaflow.com&grain=eq.period_aggregate&payload-%3E%3Ecoverage=eq.daily-import-v1&order=captured_at.desc&limit=1'
+      'google_ingestion_receipts?select=captured_at,period_start,period_end&source=eq.gsc&property=eq.sc-domain%3Aziaflow.com&order=captured_at.desc&limit=1'
     ),
     read(
-      `analytics_source_snapshots?select=captured_at,period_start,period_end&source=eq.ga4&property=eq.${encodeURIComponent(`properties/${env.GA4_PROPERTY_ID}`)}&grain=eq.period_aggregate&payload-%3E%3Ecoverage=eq.daily-import-v1&order=captured_at.desc&limit=1`
+      `google_ingestion_receipts?select=captured_at,period_start,period_end&source=eq.ga4&property=eq.${encodeURIComponent(`properties/${env.GA4_PROPERTY_ID}`)}&order=captured_at.desc&limit=1`
     ),
   ]);
   const failures = checkFreshness(clarity, gsc, ga4);

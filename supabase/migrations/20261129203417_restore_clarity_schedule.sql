@@ -7,16 +7,14 @@ do $$
 declare item record; existing record; new_id bigint;
 begin
   if exists (select 1 from cron.job where (command ilike '%clarity%' or jobname ilike '%clarity%')
-    and jobname not in ('ziaflow-clarity-0017-1217','ziaflow-clarity-0241-1441',
-      'ziaflow-clarity-0505-1705','ziaflow-clarity-0729-1929','ziaflow-clarity-0953-2153')) then
+    and coalesce(jobname, '') not in ('ziaflow-clarity-0017-1217','ziaflow-clarity-0417-1617',
+      'ziaflow-clarity-0817-2017')) then
     raise exception 'Unexpected Clarity cron job; inspect before scheduling';
   end if;
   for item in select * from (values
     ('ziaflow-clarity-0017-1217','17 0,12 * * *'),
-    ('ziaflow-clarity-0241-1441','41 2,14 * * *'),
-    ('ziaflow-clarity-0505-1705','5 5,17 * * *'),
-    ('ziaflow-clarity-0729-1929','29 7,19 * * *'),
-    ('ziaflow-clarity-0953-2153','53 9,21 * * *')
+    ('ziaflow-clarity-0417-1617','17 4,16 * * *'),
+    ('ziaflow-clarity-0817-2017','17 8,20 * * *')
   ) as jobs(name, timing) loop
     select * into existing from cron.job where jobname=item.name;
     if found then

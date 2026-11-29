@@ -53,7 +53,7 @@ test('reads canonical coverage for the configured GA4 property only', async () =
   );
   assert.equal(calls.length, 3);
   assert.ok(calls[2].search.includes('properties%2F123'));
-  assert.ok(calls.slice(1).every((url) => url.search.includes('daily-import-v1')));
+  assert.ok(calls.slice(1).every((url) => url.pathname.endsWith('google_ingestion_receipts')));
 });
 test('rejects invalid configuration before network access', async () => {
   await assert.rejects(
