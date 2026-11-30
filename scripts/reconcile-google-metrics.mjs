@@ -6,7 +6,11 @@ export function reconcile(input) {
   if (!input || input.start !== '2026-10-27' || input.end !== '2026-11-25') {
     throw new Error('Expected the documented 2026-10-27 through 2026-11-25 reporting window');
   }
-  if (input.gscProperty !== 'sc-domain:ziaflow.com' || input.ga4Property !== '379015221' || input.ga4Timezone !== 'America/Los_Angeles') {
+  if (
+    input.gscProperty !== 'sc-domain:ziaflow.com' ||
+    input.ga4Property !== '379015221' ||
+    input.ga4Timezone !== 'America/Los_Angeles'
+  ) {
     throw new Error('Unexpected property or timezone');
   }
   const metrics = [
@@ -21,9 +25,14 @@ export function reconcile(input) {
     for (const value of [provider, diagnostic]) {
       if (value !== null && (!Number.isSafeInteger(value) || value < 0)) throw new Error(`Invalid or missing ${key}`);
     }
-    return { metric: label, providerPropertyTotal: provider, warehouseDiagnostic: diagnostic, dimensions,
+    return {
+      metric: label,
+      providerPropertyTotal: provider,
+      warehouseDiagnostic: diagnostic,
+      dimensions,
       diagnosticMinusProvider: provider === null || diagnostic === null ? null : diagnostic - provider,
-      comparable: false };
+      comparable: false,
+    };
   });
 }
 
