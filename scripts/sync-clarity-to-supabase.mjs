@@ -1,3 +1,10 @@
+// The canonical Edge Function owns the shared Clarity export quota.
+if (!process.argv.includes('--force-run-deprecated')) {
+  console.error(
+    'Direct Clarity export disabled. Use the canonical collector; an operator must explicitly authorize any quota-consuming exception.'
+  );
+  process.exit(1);
+}
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

@@ -3,7 +3,7 @@
  * Daily Telemetry, Metrics & Issues Orchestrator
  *
  * Synchronizes metrics and operational health across all platforms:
- * 1. Microsoft Clarity: Syncs sessions, dead clicks, rage clicks, quickbacks to public.metrics_clarity_daily
+ * Microsoft Clarity is collected exclusively by the scheduled Supabase clarity-sync function.
  * 2. IndexNow: Submits current sitemap URLs to Bing and Yandex search engines
  * 3. Bing Webmaster Tools: Verifies Bing index status
  * 4. Google Search Console & GA4: Ingests daily search performance & traffic to public.metrics_gsc_daily & public.metrics_ga4_daily
@@ -30,14 +30,12 @@ if (fs.existsSync(path.join(ROOT_DIR, '.env.local'))) {
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.PUBLIC_SUPABASE_URL;
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
-const CLARITY_TOKEN = process.env.CLARITY_API_TOKEN;
 const INDEXNOW_KEY = process.env.INDEXNOW_KEY;
 const BING_WEBMASTER_API_KEY = process.env.BING_WEBMASTER_API_KEY;
 const BING_SITE_URL = process.env.BING_SITE_URL || 'https://ziaflow.com/';
 
 const results = {
   timestamp: new Date().toISOString(),
-  clarity: { status: 'skipped', details: null },
   indexnow: { status: 'skipped', details: null },
   bing: { status: 'skipped', details: null },
   google: { status: 'skipped', details: null },
@@ -62,161 +60,6 @@ function parseUrlPath(rawUrl) {
     return parsed.pathname + parsed.search || '/';
   } catch {
     return String(rawUrl).startsWith('/') ? String(rawUrl) : `/${String(rawUrl)}`;
-  }
-}
-
-async function syncClarity() {
-  console.log('\n--- 1. Microsoft Clarity Sync ---');
-  if (!CLARITY_TOKEN || !SUPABASE_URL || !SUPABASE_KEY) {
-    console.warn('⚠️ Missing Clarity or Supabase credentials. Skipping Clarity sync.');
-    results.clarity.details = 'Missing credentials';
-    return;
-  }
-
-  try {
-    const url = `https://www.clarity.ms/export-data/api/v1/project-live-insights?numOfDays=1&dimension1=URL`;
-    const res = await fetch(url, {
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${CLARITY_TOKEN}`,
-      },
-    });
-
-    if (!res.ok) {
-      throw new Error(`Clarity HTTP ${res.status}: ${res.statusText}`);
-    }
-
-    const data = await res.json();
-    const traffic = data.find((m) => m.metricName === 'Traffic');
-    const rage = data.find((m) => m.metricName === 'RageClickCount');
-    const dead = data.find((m) => m.metricName === 'DeadClickCount');
-    const quick = data.find((m) => m.metricName === 'QuickBackClick');
-    const scroll = data.find((m) => m.metricName === 'ExcessiveScroll');
-
-    const pageMetrics = new Map();
-    const parsePath = (u) => {
-      try {
-        return new URL(u).pathname || '/';
-      } catch {
-        return u || '/';
-      }
-    };
-
-    const getRec = (p) => {
-      if (!pageMetrics.has(p)) {
-        pageMetrics.set(p, {
-          page_path: p,
-          total_sessions: 0,
-          rage_clicks: 0,
-          dead_clicks: 0,
-          quick_backs: 0,
-          excessive_scrolling: 0,
-        });
-      }
-      return pageMetrics.get(p);
-    };
-
-    let aggSessions = 0,
-      aggRage = 0,
-      aggDead = 0,
-      aggQuick = 0,
-      aggScroll = 0;
-
-    traffic?.information?.forEach((item) => {
-      const p = parsePath(item.Url);
-      const s = item.totalSessionCount || 0;
-      getRec(p).total_sessions += s;
-      aggSessions += s;
-    });
-
-    rage?.information?.forEach((item) => {
-      const p = parsePath(item.Url);
-      const r = item.subTotal || 0;
-      getRec(p).rage_clicks += r;
-      aggRage += r;
-    });
-
-    dead?.information?.forEach((item) => {
-      const p = parsePath(item.Url);
-      const d = item.subTotal || 0;
-      getRec(p).dead_clicks += d;
-      aggDead += d;
-    });
-
-    quick?.information?.forEach((item) => {
-      const p = parsePath(item.Url);
-      const q = item.subTotal || 0;
-      getRec(p).quick_backs += q;
-      aggQuick += q;
-    });
-
-    scroll?.information?.forEach((item) => {
-      const p = parsePath(item.Url);
-      const e = item.subTotal || 0;
-      getRec(p).excessive_scrolling += e;
-      aggScroll += e;
-    });
-
-    const today = new Date().toISOString().split('T')[0];
-    const rows = [
-      {
-        date: today,
-        page_path: '*',
-        total_sessions: aggSessions,
-        rage_clicks: aggRage,
-        dead_clicks: aggDead,
-        quick_backs: aggQuick,
-        excessive_scrolling: aggScroll,
-      },
-      ...Array.from(pageMetrics.values()).map((p) => ({ date: today, ...p })),
-    ];
-
-    const endpoint = `${SUPABASE_URL.replace(/\/$/, '')}/rest/v1/metrics_clarity_daily?on_conflict=date,page_path`;
-    const upsertRes = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        apikey: SUPABASE_KEY,
-        Authorization: `Bearer ${SUPABASE_KEY}`,
-        'Content-Type': 'application/json',
-        Prefer: 'resolution=merge-duplicates,return=representation',
-      },
-      body: JSON.stringify(rows),
-    });
-
-    if (!upsertRes.ok) {
-      throw new Error(`Supabase upsert HTTP ${upsertRes.status}: ${await upsertRes.text()}`);
-    }
-
-    const inserted = await upsertRes.json();
-    console.log(`✅ Clarity sync successful: upserted ${inserted.length} rows for ${today}`);
-
-    // Record run heartbeat in clarity_sync_runs so telemetry freshness checks pass
-    const slot = Math.floor(Date.now() / 8640000);
-    const runRes = await fetch(`${SUPABASE_URL.replace(/\/$/, '')}/rest/v1/clarity_sync_runs?on_conflict=slot`, {
-      method: 'POST',
-      headers: {
-        apikey: SUPABASE_KEY,
-        Authorization: `Bearer ${SUPABASE_KEY}`,
-        'Content-Type': 'application/json',
-        Prefer: 'resolution=merge-duplicates,return=minimal',
-      },
-      body: JSON.stringify({
-        slot,
-        quota_date: today,
-        finished_at: new Date().toISOString(),
-        status: 'success',
-        rows_written: inserted.length,
-        payload: { source: 'sync-all-metrics', date: today },
-      }),
-    });
-    if (!runRes.ok) {
-      console.warn(`⚠️ Could not record clarity_sync_runs heartbeat: HTTP ${runRes.status}`);
-    }
-
-    results.clarity = { status: 'success', rows_written: inserted.length, date: today };
-  } catch (err) {
-    console.error('❌ Clarity sync failed:', err.message);
-    results.clarity = { status: 'failed', error: err.message };
   }
 }
 
@@ -422,34 +265,6 @@ async function syncGoogle() {
   try {
     const { run } = await import('./sync-google-metrics.mjs');
     await run();
-    if (SUPABASE_URL && SUPABASE_KEY) {
-      const end = process.env.SYNC_END_DATE || new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 10);
-      const start = process.env.SYNC_START_DATE || new Date(Date.parse(end) - 6 * 86400000).toISOString().slice(0, 10);
-      const snapRes = await fetch(
-        `${SUPABASE_URL.replace(/\/$/, '')}/rest/v1/analytics_source_snapshots?on_conflict=source,property,period_start,period_end,grain`,
-        {
-          method: 'POST',
-          headers: {
-            apikey: SUPABASE_KEY,
-            Authorization: `Bearer ${SUPABASE_KEY}`,
-            'Content-Type': 'application/json',
-            Prefer: 'resolution=merge-duplicates,return=minimal',
-          },
-          body: JSON.stringify({
-            source: 'gsc',
-            property: 'sc-domain:ziaflow.com',
-            period_start: start,
-            period_end: end,
-            grain: 'period_aggregate',
-            captured_at: new Date().toISOString(),
-            payload: { synced_via: 'sync-all-metrics' },
-          }),
-        }
-      );
-      if (!snapRes.ok) {
-        console.warn(`⚠️ Could not record GSC snapshot heartbeat: HTTP ${snapRes.status}`);
-      }
-    }
     console.log('✅ Google GSC & GA4 sync completed successfully.');
     results.google = { status: 'success' };
   } catch (err) {
@@ -607,7 +422,6 @@ async function main() {
   console.log(`   Started at: ${results.timestamp}`);
   console.log('========================================================');
 
-  await syncClarity();
   await syncIndexNow();
   await syncBingWebmaster();
   await syncGoogle();
@@ -621,7 +435,7 @@ async function main() {
   if (results.google.status !== 'success') process.exitCode = 1;
 }
 
-export { parseBingDate, parseUrlPath, syncClarity, syncBingWebmaster, syncGoogle };
+export { parseBingDate, parseUrlPath, syncBingWebmaster, syncGoogle };
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main().catch((err) => {

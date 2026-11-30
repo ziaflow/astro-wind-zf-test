@@ -57,6 +57,7 @@ export async function run(env = process.env, fetcher = fetch, log = console.log)
         date = new Date(time).toISOString().slice(0, 10);
         let rows = [];
         const sourcePages = [];
+        let ga4RowCount;
         for (let offset = 0; ; offset += 25000) {
           const data =
             source === 'ga4'
@@ -92,6 +93,29 @@ export async function run(env = process.env, fetcher = fetch, log = console.log)
                   headers,
                   'GSC report'
                 );
+          if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Report invalid response');
+          if (source === 'ga4') {
+            // An omitted proto3 rowCount means zero; kind identifies a valid report.
+            if (
+              data.kind !== 'analyticsData#runReport' ||
+              (data.rowCount !== undefined && (!Number.isSafeInteger(data.rowCount) || data.rowCount < 0)) ||
+              (data.rows !== undefined && !Array.isArray(data.rows))
+            )
+              throw new Error('GA4 report: invalid response');
+            const count = data.rowCount ?? 0;
+            if (ga4RowCount !== undefined && ga4RowCount !== count)
+              throw new Error('GA4 report: inconsistent pagination');
+            ga4RowCount = count;
+            const received = data.rows?.length ?? 0;
+            if (received > 25000 || offset + received > count || (offset < count && received === 0))
+              throw new Error('GA4 report: incomplete pagination');
+          } else if (
+            (data.rows !== undefined && !Array.isArray(data.rows)) ||
+            (data.rows === undefined && data.responseAggregationType !== 'byPage')
+          ) {
+            // Search Console can omit rows for an empty result. Require its aggregation metadata.
+            throw new Error('GSC report: invalid response');
+          }
           if (
             source === 'ga4' &&
             (data.metadata?.subjectToThresholding ||
@@ -102,6 +126,15 @@ export async function run(env = process.env, fetcher = fetch, log = console.log)
           const batch = data.rows || [];
           for (const row of batch) {
             if (source === 'ga4') {
+              if (
+                !Array.isArray(row.dimensionValues) ||
+                row.dimensionValues.length !== 1 ||
+                typeof row.dimensionValues[0]?.value !== 'string' ||
+                !Array.isArray(row.metricValues) ||
+                row.metricValues.length !== 5 ||
+                row.metricValues.some((v) => typeof v?.value !== 'string' || !v.value.trim())
+              )
+                throw new Error('GA4 report: invalid row');
               const values = row.metricValues.map((v) => Number(v.value));
               if (values.some((v) => !Number.isFinite(v)) || !Number.isInteger(values[2]))
                 throw new Error('GA4 report: invalid or fractional metrics');
@@ -115,6 +148,13 @@ export async function run(env = process.env, fetcher = fetch, log = console.log)
                 avg_engagement_time_sec: values[0] ? values[4] / values[0] : 0,
               });
             } else {
+              if (
+                !Array.isArray(row.keys) ||
+                row.keys.length !== 2 ||
+                row.keys.some((k) => typeof k !== 'string') ||
+                ![row.clicks, row.impressions, row.ctr, row.position].every(Number.isFinite)
+              )
+                throw new Error('GSC report: invalid row');
               const page = new URL(row.keys[0]);
               sourcePages.push(page.href);
               if (!['ziaflow.com', 'www.ziaflow.com'].includes(page.hostname))
@@ -190,6 +230,27 @@ export async function run(env = process.env, fetcher = fetch, log = console.log)
         }
         log(JSON.stringify({ source, date, status: rows.length ? 'success' : 'empty', rows_written: rows.length }));
       }
+      // A coverage marker is written only after every requested day, including empty
+      // responses, has been read and all nonempty rows have been persisted.
+      await request(
+        `${base}/rest/v1/google_ingestion_receipts?on_conflict=source,property,period_start,period_end`,
+        [
+          {
+            source,
+            property: source === 'ga4' ? `properties/${env.GA4_PROPERTY_ID}` : 'sc-domain:ziaflow.com',
+            period_start: start,
+            period_end: end,
+            captured_at: new Date().toISOString(),
+          },
+        ],
+        {
+          apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+          Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+          'Content-Type': 'application/json',
+          Prefer: 'resolution=merge-duplicates,return=minimal',
+        },
+        `${source} coverage`
+      );
     } catch (error) {
       failed = true;
       // Only messages constructed here are safe. Never log provider bodies or network errors.
