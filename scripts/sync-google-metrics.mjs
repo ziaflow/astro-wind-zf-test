@@ -202,10 +202,153 @@ export async function run(env = process.env, fetcher = fetch, log = console.log)
   if (failed) throw new Error('Google metrics sync failed; see per-source logs');
 }
 
+// Read-only property totals: unlike diagnostic page rows, this query covers the whole period.
+export async function propertyTotals(env = process.env, fetcher = fetch, now = Date.now()) {
+  for (const key of [
+    'GOOGLE_CLIENT_ID',
+    'GOOGLE_CLIENT_SECRET',
+    'GOOGLE_REFRESH_TOKEN',
+    'GA4_PROPERTY_ID',
+    'SYNC_START_DATE',
+    'SYNC_END_DATE',
+  ])
+    if (!env[key]) throw new Error(`Missing ${key}`);
+  if (env.GA4_PROPERTY_ID !== '379015221') throw new Error('Unexpected GA4 property');
+  const start = env.SYNC_START_DATE;
+  const end = env.SYNC_END_DATE;
+  for (const date of [start, end]) {
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+      !Number.isFinite(Date.parse(date)) ||
+      new Date(date).toISOString().slice(0, 10) !== date
+    )
+      throw new Error('Invalid reporting date');
+  }
+  // Use the property timezone, conservatively excluding the three latest local dates.
+  const localToday = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Los_Angeles',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date(now));
+  const latest = new Date(Date.parse(localToday) - 3 * 86400000).toISOString().slice(0, 10);
+  if (start > end || end > latest) throw new Error('Invalid or unfinalized reporting window');
+  const tokenResponse = await fetcher('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    body: new URLSearchParams({
+      client_id: env.GOOGLE_CLIENT_ID,
+      client_secret: env.GOOGLE_CLIENT_SECRET,
+      refresh_token: env.GOOGLE_REFRESH_TOKEN,
+      grant_type: 'refresh_token',
+    }),
+    signal: AbortSignal.timeout(30000),
+  });
+  if (!tokenResponse.ok) throw new Error(`Google OAuth: HTTP ${tokenResponse.status}`);
+  const { access_token: token } = await tokenResponse.json();
+  if (!token) throw new Error('Google OAuth: missing access token');
+  async function report(url, body, name) {
+    const response = await fetcher(url, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(60000),
+    });
+    if (!response.ok) throw new Error(`${name}: HTTP ${response.status}`);
+    const data = await response.json();
+    if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error(`${name}: malformed response`);
+    return data;
+  }
+  const [gsc, ga4] = await Promise.all([
+    report(
+      'https://www.googleapis.com/webmasters/v3/sites/sc-domain%3Aziaflow.com/searchAnalytics/query',
+      {
+        startDate: start,
+        endDate: end,
+        dimensions: [],
+        aggregationType: 'byProperty',
+        type: 'web',
+        dataState: 'final',
+      },
+      'GSC report'
+    ),
+    report(
+      'https://analyticsdata.googleapis.com/v1beta/properties/379015221:runReport',
+      {
+        dateRanges: [{ startDate: start, endDate: end }],
+        metrics: [{ name: 'sessions' }, { name: 'activeUsers' }],
+        keepEmptyRows: false,
+      },
+      'GA4 report'
+    ),
+  ]);
+  if (gsc.responseAggregationType && gsc.responseAggregationType !== 'byProperty')
+    throw new Error('GSC report: unexpected aggregation');
+  if (ga4.metadata?.timeZone && ga4.metadata.timeZone !== 'America/Los_Angeles')
+    throw new Error('GA4 report: unexpected timezone');
+  if (
+    ga4.metadata?.subjectToThresholding ||
+    ga4.metadata?.dataLossFromOtherRow ||
+    ga4.metadata?.samplingMetadatas?.length
+  )
+    throw new Error('GA4 report: incomplete data');
+  for (const [name, data] of [
+    ['GSC', gsc],
+    ['GA4', ga4],
+  ]) {
+    if (data.rows !== undefined && (!Array.isArray(data.rows) || data.rows.length > 1))
+      throw new Error(`${name} report: malformed rows`);
+  }
+  if (ga4.rowCount !== undefined && (!Number.isInteger(ga4.rowCount) || ga4.rowCount !== (ga4.rows?.length ?? 0)))
+    throw new Error('GA4 report: inconsistent row count');
+  const gs = gsc.rows?.[0];
+  const ga = ga4.rows?.[0];
+  const count = (value, name) => {
+    if (
+      (typeof value !== 'number' && (typeof value !== 'string' || !/^\d+$/.test(value))) ||
+      !Number.isSafeInteger(Number(value)) ||
+      Number(value) < 0
+    )
+      throw new Error(`${name}: invalid count`);
+    return Number(value);
+  };
+  if (gs && ((!Array.isArray(gs.keys) && gs.keys !== undefined) || gs.keys?.length))
+    throw new Error('GSC report: unexpected dimensions');
+  if (ga && (ga.dimensionValues?.length || !Array.isArray(ga.metricValues) || ga.metricValues.length !== 2))
+    throw new Error('GA4 report: malformed metrics');
+  return {
+    period_start: start,
+    period_end: end,
+    grain: 'period_aggregate',
+    gsc: {
+      property: 'sc-domain:ziaflow.com',
+      source: 'searchanalytics.query',
+      search_type: 'web',
+      data_state: 'final',
+      aggregation: 'byProperty',
+      clicks: gs ? count(gs.clicks, 'GSC clicks') : null,
+      impressions: gs ? count(gs.impressions, 'GSC impressions') : null,
+    },
+    ga4: {
+      property: '379015221',
+      source: 'analyticsdata.runReport',
+      timezone: ga4.metadata?.timeZone ?? null,
+      hostname_filter: null,
+      sessions: ga ? count(ga.metricValues[0]?.value, 'GA4 sessions') : null,
+      active_users_period_unique: ga ? count(ga.metricValues[1]?.value, 'GA4 active users') : null,
+    },
+    note: 'Period-level active users are not the sum of daily users. Empty provider rows are unknown, not zero. GSC dates use Pacific time; confirm GA4 timezone before comparison.',
+  };
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  run().catch((error) => {
+  const task = process.argv.includes('--property-totals')
+    ? propertyTotals().then((result) => console.log(JSON.stringify(result, null, 2)))
+    : run();
+  task.catch((error) => {
     console.error(
-      /^(Missing |Unexpected |Invalid |Google OAuth:|Google metrics sync failed)/.test(error.message)
+      /^(Missing |Unexpected |Invalid |Google OAuth:|GSC report:|GA4 report:|Google metrics sync failed)/.test(
+        error.message
+      )
         ? error.message
         : 'Google metrics sync failed; check configuration and connectivity'
     );
