@@ -7,14 +7,14 @@
 console.warn('[clarity-insights] Warning: This script is deprecated to avoid exhausting the Clarity daily API budget.');
 if (!process.argv.includes('--force-run-deprecated')) {
   console.error('Execution halted. Use --force-run-deprecated if manual execution is genuinely needed.');
-  process.exit(0);
+  process.exit(1);
 }
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import nodemailer from 'nodemailer';
+const { default: nodemailer } = await import('nodemailer');
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
