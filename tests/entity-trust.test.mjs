@@ -46,6 +46,11 @@ test('Organization, WebSite, and LocalBusiness schema align with visible brand a
 
   // WebPage schema with name = title and headline = H1
   assert.match(schemaSource, /@type':\s*'WebPage'/, 'Schema must contain an explicit WebPage object');
+  assert.doesNotMatch(
+    schemaSource,
+    /datePublished\s*:|dateModified\s*:/,
+    'Shared homepage schema must not invent dates'
+  );
   assert.match(
     schemaSource,
     /name:\s*'Custom Web Development & SEO for Arizona Service Businesses \| ZiaFlow'/,
