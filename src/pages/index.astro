@@ -1,43 +1,36 @@
 ---
-import Capabilities from '@/components/home/capabilities.astro';
-import Hero from '@/components/home/hero.astro';
-import HowItWorks from '@/components/home/how-it-works.astro';
-import Logos from '@/components/home/logos.astro';
-import Manifesto from '@/components/home/manifesto.astro';
-import ProductReveal from '@/components/home/product-reveal.astro';
-import Proof from '@/components/home/proof.astro';
-import Stories from '@/components/home/stories.astro';
-import Cta from '@/components/shared/cta.astro';
+import HomepageSalesFunnel from '@/components/home/homepage-sales-funnel.astro';
+import EvidenceBenchmarks from '@/components/home/evidence-benchmarks.astro';
 import Layout from '@/layouts/layout.astro';
 
 export const prerender = true;
 
-const faqSchema = {
+const homepageFaqSchema = {
   '@context': 'https://schema.org',
   '@type': 'FAQPage',
   mainEntity: [
     {
       '@type': 'Question',
-      name: 'How does ZiaFlow help Arizona service businesses manage incoming inquiries?',
+      name: 'What is the Lead Capture & Follow-Up Sprint?',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: 'Through our Lead Capture & Follow-Up Sprint, we audit your agreed inquiry sources (such as web forms, call-tracking endpoints, and Google Local Service Ads), repair broken capture points, connect automated prospect acknowledgement, alert responsible staff, and provide a documented operating runbook so every accepted inquiry has an owner and a next step.',
+        text: 'A scoped engagement to review inquiry capture, ownership, response, follow-up, and measurement, then address the agreed gaps.',
       },
     },
     {
       '@type': 'Question',
-      name: 'What services does ZiaFlow provide in Phoenix, Arizona?',
+      name: 'Do I need to replace my CRM or buy ads?',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: 'ZiaFlow builds fast Astro websites and implements lead capture, CRM routing, technical SEO, and conversion systems for Arizona service businesses.',
+        text: 'No. The first review starts with your current tools and inquiry flow. Any additional platform or paid media work is discussed and scoped separately.',
       },
     },
     {
       '@type': 'Question',
-      name: 'How do we get started with ZiaFlow?',
+      name: 'Who is this for?',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: 'You can book a consultation call or contact our Phoenix team directly. We will review how inquiries enter your business today, identify broken handoffs, and outline a fixed-scope Sprint.',
+        text: 'Arizona service businesses and appointment-driven teams that want a clearer, more reliable process from first inquiry to booked work.',
       },
     },
   ],
@@ -45,18 +38,29 @@ const faqSchema = {
 ---
 
 <Layout
-  title="Websites and Lead Follow-Up for Arizona Service Businesses | ZiaFlow"
-  description="ZiaFlow builds websites and connects inquiry capture, CRM routing, and follow-up. Give every accepted inquiry an owner and a next step. Call (602) 834-4239."
-  preloader
+  title="48-Hour Lead Capture & Follow-Up | Phoenix, AZ | ZiaFlow"
+  description="Stop losing qualified leads. ZiaFlow connects website inquiries, instant SMS routing, and automated follow-up for Phoenix service businesses in 48 hours."
 >
-  <script slot="head" type="application/ld+json" set:html={JSON.stringify(faqSchema)} />
-  <Hero />
-  <Logos />
-  <Manifesto />
-  <ProductReveal />
-  <Capabilities />
-  <HowItWorks />
-  <Stories />
-  <Proof />
-  <Cta />
+  <script slot="head" is:inline type="application/ld+json" set:html={JSON.stringify(homepageFaqSchema)} />
+  <HomepageSalesFunnel />
+  <EvidenceBenchmarks />
+
+  <section class="border-t border-line py-20 md:py-24" aria-labelledby="homepage-faq-heading">
+    <div class="shell max-w-4xl">
+      <p class="font-mono text-xs uppercase tracking-[0.16em] text-signal">Frequently Asked Questions</p>
+      <h2 id="homepage-faq-heading" class="mt-4 font-display text-title font-bold leading-tight text-bone">
+        Common questions about the Lead Capture &amp; Follow-Up Sprint.
+      </h2>
+      <dl class="mt-10 divide-y divide-line border-t border-b border-line">
+        {
+          homepageFaqSchema.mainEntity.map((item) => (
+            <div class="py-6">
+              <dt class="font-display text-lg font-semibold text-bone">{item.name}</dt>
+              <dd class="mt-2 text-sm leading-relaxed text-mute">{item.acceptedAnswer.text}</dd>
+            </div>
+          ))
+        }
+      </dl>
+    </div>
+  </section>
 </Layout>

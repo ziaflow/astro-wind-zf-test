@@ -3,6 +3,7 @@ import '@/styles/global.css';
 import Footer from '@/components/shared/layout/footer.astro';
 import Loader from '@/components/shared/layout/loader.astro';
 import Menu from '@/components/shared/layout/menu.astro';
+import MobileActionBar from '@/components/shared/layout/mobile-action-bar.astro';
 import Navbar from '@/components/shared/layout/navbar.astro';
 import Transition from '@/components/shared/layout/transition.astro';
 import ViewChip from '@/components/shared/layout/view-chip.astro';
@@ -31,6 +32,7 @@ interface Props {
   image?: string;
   preloader?: boolean;
   metadata?: MetadataProp;
+  hidePreFooterLeadForm?: boolean;
 }
 
 const {
@@ -47,6 +49,9 @@ const image = rawImage ?? metadata?.image;
 const canonical = metadata?.canonical
   ? new URL(String(metadata.canonical), Astro.site)
   : new URL(Astro.url.pathname, Astro.site);
+if (canonical.pathname.length > 1 && canonical.pathname.endsWith('/')) {
+  canonical.pathname = canonical.pathname.replace(/\/+$/, '') || '/';
+}
 const openGraph = {
   ...metadata?.openGraph,
   images: image
@@ -76,10 +81,31 @@ const openGraph = {
     <meta name="generator" content={Astro.generator} />
     <style is:inline set:html={accentVars}></style>
     <link rel="preconnect" href="https://api.fontshare.com" crossorigin />
+    <link rel="preconnect" href="https://cdn.fontshare.com" crossorigin />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@500,700,800&f[]=general-sans@400,500,600&display=swap" rel="stylesheet" />
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+    <link
+      href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@500,700,800&f[]=general-sans@400,500,600&display=swap"
+      rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
+    />
+    <noscript>
+      <link
+        href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@500,700,800&f[]=general-sans@400,500,600&display=swap"
+        rel="stylesheet"
+      />
+      <link
+        href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
     <style is:inline>
       :root {
         --font-display-face: 'Cabinet Grotesk', sans-serif;
@@ -165,6 +191,7 @@ const openGraph = {
       </main>
     </div>
     <Footer />
+    <MobileActionBar />
     <AIFloatingMenu />
     <script>
       import '@/components/animation/main';

@@ -4,11 +4,17 @@ on:
     paths:
       - 'supabase/functions/clarity-sync/**'
       - 'tests/clarity-sync.test.mjs'
+      - 'tests/clarity-consumers.test.mjs'
+      - 'scripts/clarity-insights.js'
+      - 'scripts/sync-clarity-to-supabase.mjs'
       - '.github/workflows/clarity-sync-tests.yml'
   pull_request:
     paths:
       - 'supabase/functions/clarity-sync/**'
       - 'tests/clarity-sync.test.mjs'
+      - 'tests/clarity-consumers.test.mjs'
+      - 'scripts/clarity-insights.js'
+      - 'scripts/sync-clarity-to-supabase.mjs'
       - '.github/workflows/clarity-sync-tests.yml'
 permissions:
   contents: read
@@ -20,4 +26,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: '.nvmrc'
-      - run: node --test tests/clarity-sync.test.mjs
+      - run: node --test tests/clarity-sync.test.mjs tests/clarity-consumers.test.mjs

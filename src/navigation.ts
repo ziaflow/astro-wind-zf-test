@@ -113,8 +113,8 @@ export const footerData = {
       href: 'https://www.facebook.com/ZiaFlowAZ/',
     },
     {
-      text: 'Google',
-      ariaLabel: 'Google',
+      text: 'Google Business Profile',
+      ariaLabel: 'Google Business Profile',
       icon: 'tabler:brand-google',
       href: 'https://share.google/BE2Y4QPhcqrfZdnvi',
     },

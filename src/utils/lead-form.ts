@@ -30,6 +30,7 @@ export function bindLeadForms() {
       const payload = {
         ...raw,
         name: raw.name || [raw.first_name, raw.last_name].filter(Boolean).join(' '),
+        email: typeof raw.email === 'string' ? raw.email : '',
         company: raw.company || raw.company_name || '',
         message: raw.message || raw.comments || '',
         page: window.location.pathname,
@@ -51,19 +52,42 @@ export function bindLeadForms() {
         });
         const result = await response.json();
         if (!response.ok) throw new Error(result.message || 'We could not save your request. Please try again.');
-        // Honeypot responses have no receipt. Never count them as accepted leads.
-        if (result.submission_id && !result.duplicate) {
+        const win = window as unknown as {
+          __zfIsProdHost?: boolean;
+          dataLayer?: Record<string, unknown>[];
+          gtag?: (...args: unknown[]) => void;
+          _cio?: { identify?: (props: unknown) => void; track?: (event: string, props: unknown) => void };
+          analytics?: {
+            identify?: (idOrProps: unknown, traits?: unknown) => void;
+            track?: (event: string, props?: unknown) => void;
+          };
+        };
+        // Honeypot/QA/test responses must never count as production leads.
+        if (result.submission_id && !result.duplicate && result.is_test !== true && win.__zfIsProdHost === true) {
           try {
-            const analytics = window as Window & { dataLayer?: unknown[]; gtag?: (...args: unknown[]) => void };
             const properties = {
               form_type: payload.form_type,
               page_path: payload.page,
               submission_id: result.submission_id,
             };
-            if (typeof analytics.gtag === 'function') analytics.gtag('event', 'generate_lead', properties);
-            else {
-              analytics.dataLayer = analytics.dataLayer || [];
-              analytics.dataLayer.push({ event: 'generate_lead', ...properties });
+            if (typeof win.gtag === 'function') {
+              win.gtag('event', 'generate_lead', properties);
+            } else {
+              win.dataLayer = win.dataLayer || [];
+              win.dataLayer.push({ event: 'generate_lead', ...properties });
+            }
+            if (win._cio && typeof win._cio.identify === 'function' && payload.email) {
+              win._cio.identify({
+                id: payload.email,
+                email: payload.email,
+                name: payload.name,
+                company: payload.company,
+              });
+            }
+            if (win._cio && typeof win._cio.track === 'function') {
+              win._cio.track('form_submission', properties);
+            } else if (win.analytics && typeof win.analytics.track === 'function') {
+              win.analytics.track('form_submission', properties);
             }
           } catch {
             // Analytics availability must never turn a saved inquiry into an error.

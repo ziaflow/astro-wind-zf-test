@@ -14,11 +14,12 @@
   "dependencies": {
     "@sanity/assist": "^5.0.4",
     "@sanity/image-url": "^1.0.2",
+    "@sanity/mutator": "^5.31.2",
     "@sanity/vision": "^5.6.0",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
     "react-is": "^18.2.0",
-    "sanity": "^5.6.0",
+    "sanity": "^5.31.2",
     "styled-components": "^6.3.8"
   },
   "devDependencies": {

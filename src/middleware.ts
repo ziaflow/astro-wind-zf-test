@@ -26,16 +26,22 @@ async function getRedirects(): Promise<SanityRedirect[]> {
     lastFetched = now;
     return redirects;
   } catch (err) {
+    cachedRedirects = [];
+    lastFetched = now;
     console.error('Failed to fetch redirects from Sanity:', err);
-    return cachedRedirects || [];
+    return [];
   }
 }
 
 export const onRequest = defineMiddleware(async (context, next) => {
-  // 301 Redirect HTTP -> HTTPS (only in production)
+  // 301 Redirect HTTP -> HTTPS and www -> non-www (only in production)
   if (!import.meta.env.DEV) {
     const forwardedProto = context.request.headers.get('x-forwarded-proto');
-    if (forwardedProto === 'http' || context.url.protocol === 'http:') {
+    const host = context.request.headers.get('host') || context.url.hostname;
+    const isHttp = forwardedProto === 'http' || context.url.protocol === 'http:';
+    const isWww = host === 'www.ziaflow.com' || context.url.hostname === 'www.ziaflow.com';
+
+    if (isHttp || isWww) {
       const httpsUrl = new URL(context.url.pathname + context.url.search, 'https://ziaflow.com');
       return context.redirect(httpsUrl.toString(), 301);
     }
@@ -72,6 +78,21 @@ export const onRequest = defineMiddleware(async (context, next) => {
     return next();
   }
 
+  // Immediate 410 Gone for legacy spam / Network Solutions exploits
+  if (pathname.includes('netsoltrademark.php') || pathname.includes('__media__')) {
+    return new Response('Gone', { status: 410 });
+  }
+
+  // Legacy WordPress date archives (/2021/..., /2022/...)
+  if (/^\/\d{4}\/\d{2}\/\d{2}\//.test(pathname)) {
+    return context.redirect('/blog' + context.url.search, 301);
+  }
+
+  // Normalize legacy WordPress query parameters (?p=1, ?page_id=2)
+  if (context.url.searchParams.has('p') || context.url.searchParams.has('page_id')) {
+    return context.redirect('/', 301);
+  }
+
   const legacyDestination = resolveLegacyRedirect(pathname, context.url.search);
   if (legacyDestination) {
     return context.redirect(legacyDestination, 301);
@@ -85,5 +106,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
     return context.redirect(match.to, status);
   }
 
-  return next();
+  const response = await next();
+  if (!response.headers.has('Document-Policy')) {
+    response.headers.set('Document-Policy', 'js-profiling');
+  }
+  return response;
 });
