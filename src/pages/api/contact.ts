@@ -4,6 +4,8 @@ import nodemailer from 'nodemailer';
 import { createHash } from 'node:crypto';
 import { supabaseAdmin } from '~/lib/supabase-admin';
 import { deliverWithReceipt, pipelineBatch, sourcePath, type ReceiptPayload } from '~/lib/intake-delivery';
+import { closeIdentity, closeStore, createClose, lookupClose, syncClose } from '~/lib/close-sync';
+import { checkRateLimit, getClientIp } from '~/lib/rate-limiter';
 import { logger } from '~/utils/sentry-logger';
 
 export const prerender = false;
@@ -24,6 +26,11 @@ const asString = (value: unknown, max: number) => (typeof value === 'string' ? v
 
 export const POST: APIRoute = async ({ request }) => {
   try {
+    const rate = checkRateLimit(getClientIp(request), { maxRequests: 10, windowMs: 60_000 });
+    if (!rate.allowed) {
+      return json({ message: 'Please wait before submitting again.' }, 429);
+    }
+
     let data: Record<string, unknown> = {};
     const contentType = request.headers.get('content-type') || '';
 
@@ -64,48 +71,19 @@ export const POST: APIRoute = async ({ request }) => {
     delete otherData.website_url;
     delete otherData.botcheck;
 
-    // 1. Honeypot check: if filled, silently drop the database insert and return 200 OK so bots are deceived
-    if (websiteUrlHoneypot || data.botcheck) {
-      logger.warn('Contact submission dropped by honeypot', {
-        domain: 'contact',
-        action: 'honeypot_rejected',
-        endpoint: '/api/contact',
-      });
-      return json({ message: 'Thanks! We received your message.' }, 200);
-    }
-
-    // 3. Content Filtering: Cyrillic characters check (ZiaFlow serves US / Arizona clients)
     const CYRILLIC_REGEX = /[\u0400-\u04FF]/;
     const combinedContent = [name, email, message, company, serviceInterest].filter(Boolean).join(' ');
-    if (CYRILLIC_REGEX.test(combinedContent)) {
-      logger.warn('Contact submission rejected due to unsupported script', {
-        domain: 'contact',
-        action: 'content_rejected',
-        reason: 'cyrillic_detected',
-        endpoint: '/api/contact',
-      });
-      return json({ message: 'Submissions containing unsupported characters are not allowed.' }, 400);
-    }
-
-    // 4. Content Filtering: Heavy HTML markup, links, or suspicious Russian TLDs
     const HTML_TAG_REGEX = /<[^>]+>|href\s*=|\[url/i;
     const URL_REGEX = /(https?:\/\/|www\.)[^\s]+/gi;
     const urlMatches = message.match(URL_REGEX) || [];
     const SUSPICIOUS_TLD_REGEX = /\b[\w.-]+\.(ru|su|рф)\b/i;
-
-    if (HTML_TAG_REGEX.test(message) || urlMatches.length >= 2 || SUSPICIOUS_TLD_REGEX.test(combinedContent)) {
-      logger.warn('Contact submission rejected by spam filter', {
-        domain: 'contact',
-        action: 'content_rejected',
-        reason: 'spam_pattern',
-        urlCount: urlMatches.length,
-        endpoint: '/api/contact',
-      });
-      return json(
-        { message: 'Messages containing promotional links, HTML tags, or blocked domains are not accepted.' },
-        400
-      );
-    }
+    let quarantineReason = websiteUrlHoneypot || data.botcheck
+      ? 'honeypot'
+      : CYRILLIC_REGEX.test(combinedContent)
+        ? 'unsupported_script'
+        : HTML_TAG_REGEX.test(message) || urlMatches.length >= 2 || SUSPICIOUS_TLD_REGEX.test(combinedContent)
+          ? 'spam_pattern'
+          : undefined;
 
     if (!email || !EMAIL_PATTERN.test(email)) {
       logger.warn('Contact submission rejected due to invalid email', {
@@ -148,6 +126,65 @@ export const POST: APIRoute = async ({ request }) => {
           .update([email, message, pageSubmittedFrom, Math.floor(Date.now() / 600000)].join('|'))
           .digest('hex')}`;
 
+    // Durable burst check against accepted receipts; the in-memory limiter is only per instance.
+    if (!quarantineReason && name && phone && serviceInterest) {
+      const { data: recentMatches, error: repeatCheckError } = await database
+        .from('lead_submissions')
+        .select('id')
+        .eq('status', 'persisted')
+        .eq('payload->>name', name)
+        .eq('payload->>phone', phone)
+        .eq('payload->>service_interest', serviceInterest)
+        .gte('received_at', new Date(Date.now() - 10 * 60_000).toISOString())
+        .limit(1);
+      if (repeatCheckError) {
+        logger.error('Contact repeat-pattern check failed', {
+          domain: 'contact', action: 'repeat_pattern_check', endpoint: '/api/contact', statusCode: 503,
+        });
+        return json({ message: 'We could not save your message. Please try again later.' }, 503);
+      }
+      if (recentMatches?.length) quarantineReason = 'repeated_identity';
+    }
+
+    if (quarantineReason) {
+      const { error } = await supabaseAdmin.from('lead_submissions').insert({
+        dedup_key: `quarantine:${dedupKey}`,
+        status: 'rejected',
+        is_test: true,
+        page_submitted_from: pageSubmittedFrom,
+        payload: {
+          name,
+          email,
+          phone,
+          company,
+          message,
+          service_interest: serviceInterest,
+          communication_eligibility: { inquiry_acknowledgment: false, marketing: false },
+          extra: {
+            quarantine_reason: quarantineReason,
+          },
+        },
+        error_detail: `quarantined:${quarantineReason}`,
+      });
+      if (error && error.code !== '23505') {
+        logger.error('Suspicious contact receipt could not be quarantined', {
+          domain: 'contact',
+          action: 'quarantine_persist',
+          reason: quarantineReason,
+          endpoint: '/api/contact',
+          statusCode: 503,
+        });
+        return json({ message: 'We could not save your message. Please try again later.' }, 503);
+      }
+      logger.warn('Contact submission quarantined', {
+        domain: 'contact',
+        action: 'submission_quarantined',
+        reason: quarantineReason,
+        endpoint: '/api/contact',
+      });
+      return json({ message: 'Thanks! We received your message.' }, 200);
+    }
+
     otherData.page = pageSubmittedFrom;
     otherData.page_url = `https://ziaflow.com${pageSubmittedFrom}`;
     for (const key of ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term']) {
@@ -161,6 +198,9 @@ export const POST: APIRoute = async ({ request }) => {
       message,
       service_interest: serviceInterest,
       extra: otherData,
+      communication_eligibility: { inquiry_acknowledgment: true, marketing: false },
+      close_identity: isTest ? null : closeIdentity(email),
+      close_sync: isTest ? 'excluded' : 'pending',
       deliveries: { webhook: { status: 'pending' }, pipeline: { status: 'pending' } },
     };
     let receiptPayload = initialPayload;
@@ -203,6 +243,9 @@ export const POST: APIRoute = async ({ request }) => {
           lookupError
         );
         return json({ message: 'We could not save your message. Please try again.' }, 500);
+      }
+      if (existing.status === 'rejected') {
+        return json({ message: 'Thanks! We received your message.' }, 200);
       }
       if (existing.payload.email !== email || existing.payload.message !== message) {
         return json({ message: 'This submission identifier was already used. Please reload the form.' }, 409);
@@ -310,7 +353,7 @@ export const POST: APIRoute = async ({ request }) => {
       },
     };
     const delivery: Record<string, string> = {};
-    if (!receiptIsTest) {
+    if (!receiptIsTest && (receiptPayload.communication_eligibility as { inquiry_acknowledgment?: boolean } | undefined)?.inquiry_acknowledgment === true) {
       try {
         const cioWebhookUrl = import.meta.env.CUSTOMER_IO_WEBHOOK_URL;
         if (cioWebhookUrl) {
@@ -328,6 +371,7 @@ export const POST: APIRoute = async ({ request }) => {
             lead_id: submissionId,
             form_type: storedExtra.form_type || 'contact_us',
             is_test: false,
+            communication_eligibility: receiptPayload.communication_eligibility,
             idempotency_key: submissionId,
           };
           delivery.webhook = await deliverWithReceipt(receiptStore, 'webhook', () =>
@@ -372,6 +416,50 @@ export const POST: APIRoute = async ({ request }) => {
           submissionId,
           errorName: deliveryErr instanceof Error ? deliveryErr.name : 'UnknownError',
         });
+      }
+    }
+
+    // Close is separate from Customer.io; a saved receipt remains recoverable if sync fails.
+    if (!receiptIsTest) {
+      try {
+        const store = closeStore(database);
+        const identity = closeIdentity(String(receiptPayload.email));
+        await store.ensure(identity, submissionId);
+        const key = import.meta.env.CLOSE_API_KEY;
+        if (
+          import.meta.env.CLOSE_SYNC_ENABLED === 'true' &&
+          import.meta.env.CLOSE_LOOKUP_COVERAGE_VERIFIED === 'true' &&
+          key
+        ) {
+          const result = await syncClose(
+            store,
+            submissionId,
+            {
+              email: String(receiptPayload.email),
+              name: String(receiptPayload.name || ''),
+              company: String(receiptPayload.company || ''),
+              phone: String(receiptPayload.phone || ''),
+              message: String(receiptPayload.message || ''),
+              submissionId,
+            },
+            (value) => lookupClose(value, key),
+            (lead) => createClose(lead, key)
+          );
+          delivery.close = result.status;
+          if (['failed', 'uncertain'].includes(result.status)) {
+            logger.warn('Close handoff requires review', {
+              domain: 'contact',
+              action: 'close_sync',
+              submissionId,
+              status: result.status,
+            });
+          }
+        } else {
+          delivery.close = (await store.read(identity)).status;
+        }
+      } catch {
+        delivery.close = 'needs_review';
+        logger.warn('Close handoff requires review', { domain: 'contact', action: 'close_sync', submissionId });
       }
     }
 
@@ -445,6 +533,7 @@ export const POST: APIRoute = async ({ request }) => {
         message: 'Thanks! We received your message.',
         submission_id: submissionId,
         duplicate: alreadyPersisted,
+        conversion_eligible: !receiptIsTest && !alreadyPersisted,
         delivery,
       },
       200

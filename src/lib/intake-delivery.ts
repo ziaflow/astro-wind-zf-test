@@ -64,9 +64,17 @@ export function sourcePath(data: Record<string, unknown>, referer: string | null
 
 export function pipelineBatch(id: string, payload: ReceiptPayload, timestamp: string) {
   const extra = (payload.extra || {}) as Record<string, unknown>;
+  const eligibility = payload.communication_eligibility as
+    | { inquiry_acknowledgment?: boolean; marketing?: boolean }
+    | undefined;
   const name = String(payload.name || '').split(' ');
   const properties = {
     submission_id: id,
+    is_test: false,
+    communication_eligibility: {
+      inquiry_acknowledgment: eligibility?.inquiry_acknowledgment === true,
+      marketing: eligibility?.marketing === true,
+    },
     message: payload.message,
     service_interest: payload.service_interest,
     page_url: extra.page_url,

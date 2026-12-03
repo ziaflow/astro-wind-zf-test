@@ -246,7 +246,7 @@ const { id = 'audit-form', class: className = '' } = Astro.props;
         const body = await response.json().catch(() => ({}));
 
         if (response.ok) {
-          if (!body.duplicate) {
+          if (body.conversion_eligible === true) {
             const eventProps = {
               form_name: 'audit_booking',
               email: payload.email,

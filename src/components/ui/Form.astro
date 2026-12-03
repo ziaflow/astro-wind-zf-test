@@ -190,7 +190,7 @@ if (!useNodemailer && !resolvedAccessKey) {
             resultEl.classList.add('text-green-500');
 
             // Customer.io Lead Identification & Trigger Event
-            try {
+            if (!actionUrl.startsWith('/') || data.conversion_eligible === true) try {
               const parsedEntries = Object.fromEntries(formData.entries());
               const userEmail = parsedEntries.email;
               const userName = parsedEntries.name || '';

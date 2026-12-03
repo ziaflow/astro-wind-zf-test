@@ -668,7 +668,7 @@ const rootId = isInline ? undefined : 'aiSummaryFloat';
           });
           const body = await res.json().catch(() => ({}));
           if (res.ok) {
-            if (!body.duplicate) {
+            if (body.conversion_eligible === true) {
               const eventProps = {
                 form_name: 'ai_quick_triage',
                 service_interest: payload.service_interest,
