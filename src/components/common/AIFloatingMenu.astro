@@ -668,39 +668,54 @@ const rootId = isInline ? undefined : 'aiSummaryFloat';
           });
           const body = await res.json().catch(() => ({}));
           if (res.ok) {
-            if (!body.duplicate) {
-              const eventProps = {
-                form_name: 'ai_quick_triage',
-                service_interest: payload.service_interest,
-                page_path: window.location.pathname,
-              };
-              if (window.dataLayer) {
-                window.dataLayer.push({
-                  event: 'form_submission',
-                  ...eventProps,
-                });
+            try {
+              if (
+                window.__zfIsProdHost === true &&
+                typeof body.submission_id === 'string' &&
+                body.submission_id.length > 0 &&
+                body.duplicate === false &&
+                body.is_test === false
+              ) {
+                const safelyTrack = (fn) => {
+                  try {
+                    void Promise.resolve(fn()).catch(() => {});
+                  } catch {
+                    /* Ignore telemetry failures. */
+                  }
+                };
+
+                const eventProps = {
+                  form_name: 'ai_quick_triage',
+                  page_path: window.location.pathname,
+                };
+                if (window.dataLayer) {
+                  safelyTrack(() =>
+                    window.dataLayer.push({
+                      event: 'form_submission',
+                      ...eventProps,
+                    })
+                  );
+                }
+                if (typeof window.gtag === 'function') {
+                  safelyTrack(() =>
+                    window.gtag('event', 'generate_lead', {
+                      event_category: 'engagement',
+                      event_label: 'ai_quick_triage',
+                      value: 1,
+                    })
+                  );
+                } else if (window.dataLayer) {
+                  safelyTrack(() => window.dataLayer.push({ event: 'generate_lead', ...eventProps }));
+                }
+                const win = window;
+                if (win._cio && typeof win._cio.track === 'function') {
+                  safelyTrack(() => win._cio.track('form_submission', eventProps));
+                } else if (win.analytics && typeof win.analytics.track === 'function') {
+                  safelyTrack(() => win.analytics.track('form_submission', eventProps));
+                }
               }
-              if (typeof window.gtag === 'function') {
-                window.gtag('event', 'generate_lead', {
-                  event_category: 'engagement',
-                  event_label: 'ai_quick_triage',
-                  value: 1,
-                });
-              }
-              const win = window;
-              if (win._cio && typeof win._cio.identify === 'function' && payload.email) {
-                win._cio.identify({
-                  id: payload.email,
-                  email: payload.email,
-                  name: payload.name,
-                  phone: payload.phone,
-                });
-              }
-              if (win._cio && typeof win._cio.track === 'function') {
-                win._cio.track('form_submission', eventProps);
-              } else if (win.analytics && typeof win.analytics.track === 'function') {
-                win.analytics.track('form_submission', eventProps);
-              }
+            } catch {
+              /* Telemetry must never change a saved submission. */
             }
             activeKey = makeKey();
             triageStatus.style.color = '#34d399';

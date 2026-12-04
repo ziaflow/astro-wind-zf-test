@@ -245,7 +245,17 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
       tool: tool.slug,
       welcomeState: welcome.state,
     });
-    return json({ ok: true, status: 'pending_internal_review', welcome: welcome.state });
+    return json({
+      ok: true,
+      status: 'pending_internal_review',
+      welcome: welcome.state,
+      submission_id: body.id,
+      duplicate: false,
+      is_test:
+        name.toUpperCase().startsWith('ZIAFLOW QA') ||
+        /@(?:example\.(?:com|net|org)|[^@]+\.(?:test|invalid))$/i.test(email) ||
+        process.env.VERCEL_ENV !== 'production',
+    });
   } catch {
     return json({ ok: false, error: 'invalid_request' }, 400);
   }

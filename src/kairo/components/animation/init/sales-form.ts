@@ -124,48 +124,76 @@ export default function init() {
         body: JSON.stringify(payload),
       });
 
-      const body = (await res.json().catch(() => ({}))) as { message?: string; duplicate?: boolean };
+      const body = (await res.json().catch(() => ({}))) as {
+        message?: string;
+        duplicate?: boolean;
+        submission_id?: string;
+        is_test?: boolean;
+      };
 
       if (res.ok) {
-        if (!body.duplicate) {
-          const win = window as unknown as {
-            dataLayer?: Record<string, unknown>[];
-            gtag?: (...args: unknown[]) => void;
-            _cio?: { identify?: (props: unknown) => void; track?: (event: string, props: unknown) => void };
-            analytics?: { identify?: (idOrProps: unknown, traits?: unknown) => void; track?: (event: string, props?: unknown) => void };
-          };
-          const eventProps = {
-            form_name: 'kairo_sales_form',
-            service_interest: serviceInterest,
-            company_size: size,
-            page_path: window.location.pathname,
-          };
-          if (win.dataLayer) {
-            win.dataLayer.push({
-              event: 'form_submission',
-              ...eventProps,
-            });
+        try {
+          if (
+            window.__zfIsProdHost === true &&
+            typeof body.submission_id === 'string' &&
+            body.submission_id.length > 0 &&
+            body.duplicate === false &&
+            body.is_test === false
+          ) {
+            const safelyTrack = (fn: () => unknown) => {
+              try {
+                void Promise.resolve(fn()).catch(() => {});
+              } catch {
+                /* Ignore telemetry failures. */
+              }
+            };
+
+            const win = window as unknown as {
+              dataLayer?: Record<string, unknown>[];
+              gtag?: (...args: unknown[]) => void;
+              _cio?: { identify?: (props: unknown) => void; track?: (event: string, props: unknown) => void };
+              analytics?: {
+                identify?: (idOrProps: unknown, traits?: unknown) => void;
+                track?: (event: string, props?: unknown) => void;
+              };
+            };
+            const eventProps = {
+              form_name: 'kairo_sales_form',
+              page_path: window.location.pathname,
+            };
+            if (win.dataLayer) {
+              safelyTrack(() =>
+                win.dataLayer?.push({
+                  event: 'form_submission',
+                  ...eventProps,
+                })
+              );
+            }
+            if (typeof win.gtag === 'function') {
+              safelyTrack(() =>
+                win.gtag?.('event', 'generate_lead', {
+                  event_category: 'engagement',
+                  event_label: 'kairo_sales_form',
+                  value: 1,
+                })
+              );
+            } else if (win.dataLayer) {
+              safelyTrack(() => win.dataLayer?.push({ event: 'generate_lead', ...eventProps }));
+            }
+            if (win._cio && typeof win._cio.track === 'function') {
+              safelyTrack(() => win._cio?.track?.('form_submission', eventProps));
+            } else if (win.analytics && typeof win.analytics.track === 'function') {
+              safelyTrack(() => win.analytics?.track?.('form_submission', eventProps));
+            }
           }
-          if (typeof win.gtag === 'function') {
-            win.gtag('event', 'generate_lead', {
-              event_category: 'engagement',
-              event_label: serviceInterest || 'kairo_sales_form',
-              value: 1,
-            });
-          }
-          if (win._cio && typeof win._cio.identify === 'function') {
-            win._cio.identify({ id: email, email, name, phone, company });
-          }
-          if (win._cio && typeof win._cio.track === 'function') {
-            win._cio.track('form_submission', eventProps);
-          } else if (win.analytics && typeof win.analytics.track === 'function') {
-            win.analytics.track('form_submission', eventProps);
-          }
+        } catch {
+          /* Telemetry must never change a saved submission. */
         }
         activeIdempotencyKey = newIdempotencyKey();
         const demo = intent === 'demo';
         status.className = 'mt-6 min-h-6 text-sm text-emerald-400 font-medium';
-        const template = (demo ? form.dataset.successDemo : form.dataset.successFree) ?? 'Thank you! Your inquiry is recorded.';
+        const template =
+          (demo ? form.dataset.successDemo : form.dataset.successFree) ?? 'Thank you! Your inquiry is recorded.';
         status.textContent = template.replace('{name}', name.split(' ')[0]).replace('{email}', email);
         form.reset();
         setIntent(demo ? 'demo' : 'free');
