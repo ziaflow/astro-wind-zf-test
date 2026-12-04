@@ -140,6 +140,10 @@ export const POST: APIRoute = async ({ request }) => {
       email.endsWith('.test');
 
     let pageSubmittedFrom = sourcePath(data, request.headers.get('referer'));
+    // Incident signature: independent of the rotating email address. Keep the receipt for review.
+    const quarantine =
+      (name || '').toLowerCase().replace(/\s+/g, ' ') === 'test user' &&
+      (phone || '').replace(/[^0-9]/g, '') === '79990000000';
 
     // Deduplication key: client idempotency key, else a hash of the content within a 10-minute window.
     const dedupKey = idempotencyKey
@@ -174,7 +178,8 @@ export const POST: APIRoute = async ({ request }) => {
       .from('lead_submissions')
       .insert({
         dedup_key: dedupKey,
-        status: 'validated',
+        status: quarantine ? 'rejected' : 'validated',
+        error_detail: quarantine ? 'quarantine: incident signature' : null,
         is_test: isTest,
         page_submitted_from: pageSubmittedFrom,
         payload: initialPayload,
@@ -212,6 +217,7 @@ export const POST: APIRoute = async ({ request }) => {
       pageSubmittedFrom = existing.page_submitted_from || pageSubmittedFrom;
       submissionId = existing.id;
       alreadyPersisted = existing.status === 'persisted';
+      if (existing.status === 'rejected') return json({ message: 'Thanks! We received your message.' }, 200);
     } else {
       logger.error(
         'Contact receipt insert failed',
@@ -225,6 +231,9 @@ export const POST: APIRoute = async ({ request }) => {
       );
       return json({ message: 'We could not save your message. Please try again.' }, 500);
     }
+
+    // Never create a lead, conversion receipt, or external delivery for a quarantined request.
+    if (quarantine) return json({ message: 'Thanks! We received your message.' }, 200);
 
     const savedExtra = (receiptPayload.extra || {}) as Record<string, unknown>;
 
@@ -287,6 +296,23 @@ export const POST: APIRoute = async ({ request }) => {
       }
     }
 
+    // Resolve the durable lead identity even for retries; the submission UUID is a different identifier.
+    const { data: savedLead, error: savedLeadError } = await database
+      .from('leads')
+      .select('id')
+      .eq('submission_id', submissionId)
+      .single();
+    if (savedLeadError || !savedLead?.id) {
+      logger.error('Contact lead identity unavailable', {
+        domain: 'contact',
+        action: 'lead_lookup',
+        submissionId,
+        endpoint: '/api/contact',
+        statusCode: 500,
+      });
+      return json({ message: 'We could not confirm your request. Please retry.' }, 500);
+    }
+
     // Independent persistence and delivery state: a saved lead can safely retry a rejected dispatch.
     const receiptStore = {
       async read(): Promise<ReceiptPayload> {
@@ -325,7 +351,7 @@ export const POST: APIRoute = async ({ request }) => {
             inquiry: receiptPayload.message || '',
             source_page: storedExtra.page || pageSubmittedFrom,
             submission_id: submissionId,
-            lead_id: submissionId,
+            lead_id: savedLead.id,
             form_type: storedExtra.form_type || 'contact_us',
             is_test: false,
             idempotency_key: submissionId,
@@ -357,7 +383,7 @@ export const POST: APIRoute = async ({ request }) => {
                 'X-Strict-Mode': '1',
                 Authorization: `Basic ${Buffer.from(`${writeKey}:`).toString('base64')}`,
               },
-              body: JSON.stringify(pipelineBatch(submissionId, receiptPayload, new Date().toISOString())),
+              body: JSON.stringify(pipelineBatch(submissionId, receiptPayload, new Date().toISOString(), savedLead.id)),
               redirect: 'error',
               signal: AbortSignal.timeout(10_000),
             })
@@ -444,6 +470,7 @@ export const POST: APIRoute = async ({ request }) => {
       {
         message: 'Thanks! We received your message.',
         submission_id: submissionId,
+        is_test: receiptIsTest,
         duplicate: alreadyPersisted,
         delivery,
       },
