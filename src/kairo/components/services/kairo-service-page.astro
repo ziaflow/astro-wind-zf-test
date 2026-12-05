@@ -191,6 +191,7 @@ const faqSchema = {
         </div>
       ))}
     </div>
+    <slot name="process-detail" />
   </section>
 
   {showRoiCalculator && <RoiCalculator />}
