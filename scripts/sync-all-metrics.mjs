@@ -340,26 +340,35 @@ async function syncGoogle() {
   }
 }
 
-async function scanAndSyncErrorsAndIssues() {
+async function scanAndSyncErrorsAndIssues(fetcher = fetch) {
   console.log('\n--- 4. Errors & Operational Issues Audit ---');
   if (!SUPABASE_URL || !SUPABASE_KEY) {
-    console.warn('⚠️ Missing Supabase credentials. Skipping errors audit.');
-    return;
+    console.warn('⚠️ Missing Supabase credentials. Cannot complete errors audit.');
+    results.errors_and_issues = { status: 'failed', failed_checks: ['supabase_configuration'] };
+    return results.errors_and_issues;
   }
 
   const issuesFound = [];
+  const failedChecks = [];
+  const noteFailure = (check, status) => {
+    failedChecks.push(status === undefined ? { check } : { check, http_status: status });
+    console.warn(`⚠️ Audit check incomplete: ${check}${status === undefined ? '' : ` (HTTP ${status})`}`);
+  };
   const base = SUPABASE_URL.replace(/\/$/, '');
 
   // A. Check for Failed Lead Submissions (Intake & Delivery Drop-offs)
   try {
-    const res = await fetch(
+    const res = await fetcher(
       `${base}/rest/v1/lead_submissions?status=eq.failed&select=id,error_detail,page_submitted_from,received_at&order=received_at.desc&limit=10`,
       {
         headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` },
       }
     );
-    if (res.ok) {
+    if (!res.ok) {
+      noteFailure('lead_submissions', res.status);
+    } else {
       const failed = await res.json();
+      if (!Array.isArray(failed)) throw new Error('Expected lead submission rows');
       if (failed.length > 0) {
         console.warn(`⚠️ Detected ${failed.length} failed lead submission(s)!`);
         issuesFound.push({
@@ -374,23 +383,26 @@ async function scanAndSyncErrorsAndIssues() {
           primary_metric: 'lead_intake_success_rate',
         });
       } else {
-        console.log('✅ Lead submission pipeline: 0 failed intakes (100% success rate).');
+        console.log('✅ No failed lead submissions returned by the audit query.');
       }
     }
-  } catch (err) {
-    console.warn('⚠️ Could not check lead submissions:', err.message);
+  } catch {
+    noteFailure('lead_submissions');
   }
 
   // B. Check Clarity Script Errors & High-Friction Pages
   try {
-    const res = await fetch(
+    const res = await fetcher(
       `${base}/rest/v1/metrics_clarity_daily?select=page_path,dead_clicks,rage_clicks,quick_backs,date&order=date.desc&limit=30`,
       {
         headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` },
       }
     );
-    if (res.ok) {
+    if (!res.ok) {
+      noteFailure('clarity_metrics', res.status);
+    } else {
       const rows = await res.json();
+      if (!Array.isArray(rows) || rows.length === 0) throw new Error('No usable Clarity rows');
       const frictionPages = rows.filter((r) => r.dead_clicks > 5 || r.rage_clicks > 0 || r.quick_backs > 5);
       if (frictionPages.length > 0) {
         console.warn(`⚠️ Detected ${frictionPages.length} page(s) with elevated user friction!`);
@@ -408,11 +420,11 @@ async function scanAndSyncErrorsAndIssues() {
           });
         });
       } else {
-        console.log('✅ Client-side UX health: 0 rage clicks, 0 script error spikes across pages.');
+        console.log('✅ No Clarity friction thresholds exceeded in the queried rows.');
       }
     }
-  } catch (err) {
-    console.warn('⚠️ Could not check Clarity metrics:', err.message);
+  } catch {
+    noteFailure('clarity_metrics');
   }
 
   // C. Record Daily Operational Health Finding in website_optimization_findings
@@ -420,18 +432,21 @@ async function scanAndSyncErrorsAndIssues() {
     const healthFinding = {
       fingerprint: 'daily-telemetry-health-status',
       agent_role: 'monitor',
-      status: issuesFound.length > 0 ? 'open' : 'resolved',
+      status: failedChecks.length > 0 || issuesFound.length > 0 ? 'open' : 'resolved',
       title:
-        issuesFound.length > 0
-          ? `Daily Health Alert: ${issuesFound.length} issue(s) require attention`
-          : 'Daily Health Audit: Zero errors or pipeline drop-offs across monitored systems',
+        failedChecks.length > 0
+          ? 'Daily Health Audit Incomplete: one or more checks could not be verified'
+          : issuesFound.length > 0
+            ? `Daily Health Alert: ${issuesFound.length} issue(s) require attention`
+            : 'Daily Health Audit: no issues found in the checked lead and Clarity data',
       page_path: '*',
       evidence: {
         timestamp: results.timestamp,
-        clarity_status: results.clarity.status,
+        clarity_status: failedChecks.some(({ check }) => check === 'clarity_metrics') ? 'unverified' : 'checked',
         indexnow_status: results.indexnow.status,
         google_status: results.google.status,
         active_issues_count: issuesFound.length,
+        failed_checks: [...failedChecks],
       },
       hypothesis: 'Continuous daily health audit of application, forms, and search index.',
       suggested_change: 'Maintain automated daily execution via GitHub Actions.',
@@ -440,7 +455,7 @@ async function scanAndSyncErrorsAndIssues() {
     };
 
     const allFindingsToUpsert = [healthFinding, ...issuesFound];
-    const upsertRes = await fetch(`${base}/rest/v1/website_optimization_findings?on_conflict=fingerprint`, {
+    const upsertRes = await fetcher(`${base}/rest/v1/website_optimization_findings?on_conflict=fingerprint`, {
       method: 'POST',
       headers: {
         apikey: SUPABASE_KEY,
@@ -453,16 +468,20 @@ async function scanAndSyncErrorsAndIssues() {
 
     if (upsertRes.ok) {
       console.log(`✅ Upserted ${allFindingsToUpsert.length} record(s) into public.website_optimization_findings.`);
+    } else {
+      noteFailure('findings_write', upsertRes.status);
     }
-  } catch (err) {
-    console.warn('⚠️ Could not record findings:', err.message);
+  } catch {
+    noteFailure('findings_write');
   }
 
   results.errors_and_issues = {
-    status: 'completed',
+    status: failedChecks.length > 0 ? 'failed' : 'completed',
+    failed_checks: failedChecks,
     active_issues_detected: issuesFound.length,
     summary: issuesFound.map((i) => ({ title: i.title, page: i.page_path })),
   };
+  return results.errors_and_issues;
 }
 
 async function checkFreshness() {
@@ -499,10 +518,10 @@ async function main() {
   console.log('📊 Daily Sync Results Summary:');
   console.log(JSON.stringify(results, null, 2));
   console.log('========================================================\n');
-  if (results.google.status !== 'success') process.exitCode = 1;
+  if (results.google.status !== 'success' || results.errors_and_issues.status === 'failed') process.exitCode = 1;
 }
 
-export { parseBingDate, parseUrlPath, syncBingWebmaster, syncGoogle };
+export { parseBingDate, parseUrlPath, scanAndSyncErrorsAndIssues, syncBingWebmaster, syncGoogle };
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main().catch((err) => {
