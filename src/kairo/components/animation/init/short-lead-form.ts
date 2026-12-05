@@ -21,7 +21,7 @@ const focusFormFirstInput = (targetId: string) => {
   if (!card) return;
   const firstInput = $<HTMLInputElement | HTMLSelectElement>(
     'input[name="name"], input:not([type="hidden"]):not([tabindex="-1"]), select',
-    card,
+    card
   );
   if (firstInput) {
     // preventScroll keeps smooth-scroll animations intact while still opening mobile keyboards on tap.
@@ -37,7 +37,7 @@ const bindFocusLinks = () => {
 
   document.addEventListener('click', (event) => {
     const trigger = (event.target as Element | null)?.closest<HTMLElement>(
-      '[data-focus-form], a[href="#hero-lead-form"], a[href="#lead-review"], a[href="#lead-review-form"]',
+      '[data-focus-form], a[href="#hero-lead-form"], a[href="#lead-review"], a[href="#lead-review-form"]'
     );
     if (!trigger) return;
     const explicitId = trigger.dataset.focusForm;
@@ -143,43 +143,66 @@ export default function init() {
           message?: string;
           duplicate?: boolean;
           submission_id?: string;
+          is_test?: boolean;
         };
 
         if (res.ok) {
-          if (!body.duplicate) {
-            const win = window as unknown as {
-              dataLayer?: Record<string, unknown>[];
-              gtag?: (...args: unknown[]) => void;
-              _cio?: { identify?: (props: unknown) => void; track?: (event: string, props: unknown) => void };
-              analytics?: { identify?: (idOrProps: unknown, traits?: unknown) => void; track?: (event: string, props?: unknown) => void };
-            };
-            const eventProps = {
-              form_name: 'short_lead_form',
-              service_interest: serviceInterest,
-              company,
-              page_path: window.location.pathname,
-            };
-            if (win.dataLayer) {
-              win.dataLayer.push({
-                event: 'form_submission',
-                ...eventProps,
-              });
+          try {
+            if (
+              window.__zfIsProdHost === true &&
+              typeof body.submission_id === 'string' &&
+              body.submission_id.length > 0 &&
+              body.duplicate === false &&
+              body.is_test === false
+            ) {
+              const safelyTrack = (fn: () => unknown) => {
+                try {
+                  void Promise.resolve(fn()).catch(() => {});
+                } catch {
+                  /* Ignore telemetry failures. */
+                }
+              };
+
+              const win = window as unknown as {
+                dataLayer?: Record<string, unknown>[];
+                gtag?: (...args: unknown[]) => void;
+                _cio?: { identify?: (props: unknown) => void; track?: (event: string, props: unknown) => void };
+                analytics?: {
+                  identify?: (idOrProps: unknown, traits?: unknown) => void;
+                  track?: (event: string, props?: unknown) => void;
+                };
+              };
+              const eventProps = {
+                form_name: 'short_lead_form',
+                page_path: window.location.pathname,
+              };
+              if (win.dataLayer) {
+                safelyTrack(() =>
+                  win.dataLayer?.push({
+                    event: 'form_submission',
+                    ...eventProps,
+                  })
+                );
+              }
+              if (typeof win.gtag === 'function') {
+                safelyTrack(() =>
+                  win.gtag?.('event', 'generate_lead', {
+                    event_category: 'engagement',
+                    event_label: 'short_lead_form',
+                    value: 1,
+                  })
+                );
+              } else if (win.dataLayer) {
+                safelyTrack(() => win.dataLayer?.push({ event: 'generate_lead', ...eventProps }));
+              }
+              if (win._cio && typeof win._cio.track === 'function') {
+                safelyTrack(() => win._cio?.track?.('form_submission', eventProps));
+              } else if (win.analytics && typeof win.analytics.track === 'function') {
+                safelyTrack(() => win.analytics?.track?.('form_submission', eventProps));
+              }
             }
-            if (typeof win.gtag === 'function') {
-              win.gtag('event', 'generate_lead', {
-                event_category: 'engagement',
-                event_label: serviceInterest || 'short_lead_form',
-                value: 1,
-              });
-            }
-            if (win._cio && typeof win._cio.identify === 'function') {
-              win._cio.identify({ id: email, email, name, company });
-            }
-            if (win._cio && typeof win._cio.track === 'function') {
-              win._cio.track('form_submission', eventProps);
-            } else if (win.analytics && typeof win.analytics.track === 'function') {
-              win.analytics.track('form_submission', eventProps);
-            }
+          } catch {
+            /* Telemetry must never change a saved submission. */
           }
 
           activeIdempotencyKey = newIdempotencyKey();

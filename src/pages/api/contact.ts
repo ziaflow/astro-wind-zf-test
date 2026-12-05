@@ -471,7 +471,7 @@ export const POST: APIRoute = async ({ request }) => {
         message: 'Thanks! We received your message.',
         submission_id: submissionId,
         is_test: receiptIsTest,
-        duplicate: alreadyPersisted,
+        duplicate: !inserted,
         delivery,
       },
       200

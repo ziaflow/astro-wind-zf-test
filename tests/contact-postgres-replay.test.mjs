@@ -243,6 +243,7 @@ test('quarantines incident fixtures and preserves legitimate PostgreSQL identity
     [200, 200]
   );
   const bodies = await Promise.all(concurrentResponses.map((response) => response.json()));
+  assert.deepEqual(bodies.map((body) => body.duplicate).sort(), [false, true]);
   assert.equal(concurrentInserts, 2);
   assert.equal(bodies[0].submission_id, bodies[1].submission_id);
   const concurrentLeads = result(

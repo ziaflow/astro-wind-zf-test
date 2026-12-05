@@ -94,29 +94,4 @@ export const prerender = true;
   if (service && serviceEl) {
     serviceEl.textContent = ` for ${service}`;
   }
-
-  try {
-    if (!sessionStorage.getItem('ziaflow:thank_you_tracked')) {
-      sessionStorage.setItem('ziaflow:thank_you_tracked', '1');
-      const w = window as unknown as {
-        dataLayer?: Record<string, unknown>[];
-        gtag?: (...args: unknown[]) => void;
-      };
-      if (w.dataLayer) {
-        w.dataLayer.push({
-          event: 'thank_you_view',
-          service_interest: service || '',
-          page_path: window.location.pathname,
-        });
-      }
-      if (typeof w.gtag === 'function') {
-        w.gtag('event', 'conversion_thank_you_view', {
-          event_category: 'conversion',
-          event_label: service || 'lead_flow_review',
-        });
-      }
-    }
-  } catch {
-    /* ignore storage errors */
-  }
 </script>

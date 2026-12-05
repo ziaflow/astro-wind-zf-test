@@ -70,34 +70,3 @@ export const prerender = true;
     </div>
   </section>
 </Layout>
-
-<script>
-  const params = new URLSearchParams(window.location.search);
-  const source = params.get('source') || 'calendly';
-
-  try {
-    if (!sessionStorage.getItem('ziaflow:call_booked_tracked')) {
-      sessionStorage.setItem('ziaflow:call_booked_tracked', '1');
-      const w = window as unknown as {
-        dataLayer?: Record<string, unknown>[];
-        gtag?: (...args: unknown[]) => void;
-      };
-      if (w.dataLayer) {
-        w.dataLayer.push({
-          event: 'call_booked_confirmed',
-          source,
-          page_path: window.location.pathname,
-        });
-      }
-      if (typeof w.gtag === 'function') {
-        w.gtag('event', 'schedule_call_confirmed', {
-          event_category: 'conversion',
-          event_label: source,
-          value: 1,
-        });
-      }
-    }
-  } catch {
-    /* ignore storage errors */
-  }
-</script>
