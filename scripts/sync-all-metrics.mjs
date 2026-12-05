@@ -31,8 +31,6 @@ if (fs.existsSync(path.join(ROOT_DIR, '.env.local'))) {
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.PUBLIC_SUPABASE_URL;
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const INDEXNOW_KEY = process.env.INDEXNOW_KEY;
-const BING_WEBMASTER_API_KEY = process.env.BING_WEBMASTER_API_KEY;
-const BING_SITE_URL = process.env.BING_SITE_URL || 'https://ziaflow.com/';
 
 const results = {
   timestamp: new Date().toISOString(),
@@ -43,14 +41,15 @@ const results = {
   freshness: { status: 'skipped', details: null },
 };
 
-function parseBingDate(rawDate) {
-  if (!rawDate) return new Date().toISOString().slice(0, 10);
+function parseBingDate(rawDate, fallback = new Date().toISOString().slice(0, 10)) {
+  if (!rawDate) return fallback;
   const match = String(rawDate).match(/\/Date\((\d+)(?:[+-]\d+)?\)\//);
   if (match) {
-    return new Date(Number(match[1])).toISOString().slice(0, 10);
+    const date = new Date(Number(match[1]));
+    return Number.isFinite(date.getTime()) ? date.toISOString().slice(0, 10) : fallback;
   }
   const parsed = Date.parse(String(rawDate));
-  return Number.isFinite(parsed) ? new Date(parsed).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10);
+  return Number.isFinite(parsed) ? new Date(parsed).toISOString().slice(0, 10) : fallback;
 }
 
 function parseUrlPath(rawUrl) {
@@ -132,7 +131,48 @@ async function syncIndexNow() {
   }
 }
 
-async function syncBingWebmaster() {
+async function readBingSiteStats(fetcher, url) {
+  try {
+    const response = await fetcher(url, { signal: AbortSignal.timeout(30000) });
+    if (!response.ok) return new Map();
+    const { d } = await response.json();
+    if (!Array.isArray(d)) return new Map();
+    const daily = new Map();
+    for (const row of d) {
+      const date = parseBingDate(row?.Date, null);
+      if (
+        !date ||
+        daily.has(date) ||
+        !Number.isSafeInteger(row.Clicks) ||
+        row.Clicks < 0 ||
+        !Number.isSafeInteger(row.Impressions) ||
+        row.Impressions < 0
+      )
+        return new Map();
+      daily.set(date, { clicks: row.Clicks, impressions: row.Impressions });
+    }
+    return daily;
+  } catch {
+    // A failed site report must not prevent storing dimension diagnostics.
+    return new Map();
+  }
+}
+
+function summarizeBingRows(rows) {
+  return rows.reduce(
+    (totals, { clicks, impressions }) => ({
+      clicks: totals.clicks + clicks,
+      impressions: totals.impressions + impressions,
+    }),
+    { clicks: 0, impressions: 0 }
+  );
+}
+
+async function syncBingWebmaster(env = process.env, fetcher = fetch) {
+  const BING_WEBMASTER_API_KEY = env.BING_WEBMASTER_API_KEY;
+  const BING_SITE_URL = env.BING_SITE_URL || 'https://ziaflow.com/';
+  const SUPABASE_URL = env.SUPABASE_URL || env.PUBLIC_SUPABASE_URL;
+  const SUPABASE_KEY = env.SUPABASE_SERVICE_ROLE_KEY;
   console.log('\n--- 3. Bing Webmaster Tools Sync ---');
   if (!BING_WEBMASTER_API_KEY || !SUPABASE_URL || !SUPABASE_KEY) {
     console.warn('⚠️ Missing BING_WEBMASTER_API_KEY or Supabase credentials. Skipping Bing Webmaster sync.');
@@ -143,13 +183,17 @@ async function syncBingWebmaster() {
   try {
     const encodedSite = encodeURIComponent(BING_SITE_URL);
     const encodedKey = encodeURIComponent(BING_WEBMASTER_API_KEY);
-    const [queryRes, pageRes] = await Promise.all([
-      fetch(`https://ssl.bing.com/webmaster/api.svc/json/GetQueryStats?siteUrl=${encodedSite}&apikey=${encodedKey}`, {
+    const [queryRes, pageRes, siteDaily] = await Promise.all([
+      fetcher(`https://ssl.bing.com/webmaster/api.svc/json/GetQueryStats?siteUrl=${encodedSite}&apikey=${encodedKey}`, {
         signal: AbortSignal.timeout(30000),
       }),
-      fetch(`https://ssl.bing.com/webmaster/api.svc/json/GetPageStats?siteUrl=${encodedSite}&apikey=${encodedKey}`, {
+      fetcher(`https://ssl.bing.com/webmaster/api.svc/json/GetPageStats?siteUrl=${encodedSite}&apikey=${encodedKey}`, {
         signal: AbortSignal.timeout(30000),
       }),
+      readBingSiteStats(
+        fetcher,
+        `https://ssl.bing.com/webmaster/api.svc/json/GetRankAndTrafficStats?siteUrl=${encodedSite}&apikey=${encodedKey}`
+      ),
     ]);
 
     if (!queryRes.ok) throw new Error(`Bing GetQueryStats HTTP ${queryRes.status}`);
@@ -198,7 +242,7 @@ async function syncBingWebmaster() {
     };
 
     for (let i = 0; i < rows.length; i += 500) {
-      const upsertRes = await fetch(`${base}/rest/v1/metrics_bing_daily?on_conflict=date,page_path,query`, {
+      const upsertRes = await fetcher(`${base}/rest/v1/metrics_bing_daily?on_conflict=date,page_path,query`, {
         method: 'POST',
         headers: sbHeaders,
         body: JSON.stringify(rows.slice(i, i + 500)),
@@ -208,37 +252,60 @@ async function syncBingWebmaster() {
       }
     }
 
-    const dates = rows.map((r) => r.date).sort();
-    const periodStart = dates[0] || new Date().toISOString().slice(0, 10);
-    const periodEnd = dates[dates.length - 1] || periodStart;
-
-    const snapRes = await fetch(
-      `${base}/rest/v1/analytics_source_snapshots?on_conflict=source,property,period_start,period_end,grain`,
-      {
-        method: 'POST',
-        headers: sbHeaders,
-        body: JSON.stringify({
-          source: 'bing',
-          property: BING_SITE_URL,
-          period_start: periodStart,
-          period_end: periodEnd,
-          grain: 'period_aggregate',
-          captured_at: new Date().toISOString(),
-          payload: {
-            query_rows: queryRows.length,
-            page_rows: pageRows.length,
-            total_clicks: rows.reduce((s, r) => s + r.clicks, 0),
-            total_impressions: rows.reduce((s, r) => s + r.impressions, 0),
-          },
-        }),
+    const dates = (rows.length ? rows.map((row) => row.date) : [...siteDaily.keys()]).sort();
+    const periodStart = dates[0];
+    const periodEnd = dates.at(-1);
+    const payload = {
+      query_rows: queryRows.length,
+      page_rows: pageRows.length,
+      query_breakdown: summarizeBingRows(rows.filter((row) => row.page_path === '*')),
+      page_breakdown: summarizeBingRows(rows.filter((row) => row.page_path !== '*')),
+      site_totals_source: null,
+    };
+    if (periodStart) {
+      const siteRows = [...siteDaily].filter(([date]) => date >= periodStart && date <= periodEnd);
+      const daysInPeriod = (Date.parse(periodEnd) - Date.parse(periodStart)) / 86400000 + 1;
+      if (siteRows.length === daysInPeriod) {
+        const totals = summarizeBingRows(siteRows.map(([, row]) => row));
+        payload.site_totals_source = 'GetRankAndTrafficStats';
+        payload.total_clicks = totals.clicks;
+        payload.total_impressions = totals.impressions;
+      } else {
+        console.warn('⚠️ Bing site totals unavailable for the full reporting period. Reporting dimension breakdowns.');
       }
-    );
-    if (!snapRes.ok) {
-      console.warn(`⚠️ Could not record Bing snapshot in analytics_source_snapshots: HTTP ${snapRes.status}`);
+
+      const snapRes = await fetcher(
+        `${base}/rest/v1/analytics_source_snapshots?on_conflict=source,property,period_start,period_end,grain`,
+        {
+          method: 'POST',
+          // An incomplete report must not replace an existing snapshot for this window.
+          headers: payload.site_totals_source
+            ? sbHeaders
+            : { ...sbHeaders, Prefer: 'resolution=ignore-duplicates,return=minimal' },
+          body: JSON.stringify({
+            source: 'bing',
+            property: BING_SITE_URL,
+            period_start: periodStart,
+            period_end: periodEnd,
+            grain: 'period_aggregate',
+            captured_at: new Date().toISOString(),
+            payload,
+          }),
+        }
+      );
+      if (!snapRes.ok) {
+        console.warn(`⚠️ Could not record Bing snapshot in analytics_source_snapshots: HTTP ${snapRes.status}`);
+      }
     }
 
     console.log(`✅ Bing Webmaster sync successful: upserted ${rows.length} rows.`);
-    results.bing = { status: 'success', rows_written: rows.length };
+    results.bing = {
+      status: 'success',
+      rows_written: rows.length,
+      ...(periodStart && { period_start: periodStart, period_end: periodEnd }),
+      ...payload,
+    };
+    return results.bing;
   } catch (err) {
     console.error('❌ Bing Webmaster sync failed:', err.message);
     results.bing = { status: 'failed', error: err.message };
