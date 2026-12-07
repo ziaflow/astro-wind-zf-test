@@ -2,6 +2,9 @@
 export const LEGACY_REDIRECTS: Record<string, string> = {
   '/old-service-page': '/services/web-development',
   '/kairo-preview': '/',
+  '/privacy-policy': '/privacy',
+  '/terms-of-service': '/terms',
+  '/about-us': '/about',
 
   // Growth Tools
   '/local-visibility-check': '/growth-tools/local-visibility-check',
