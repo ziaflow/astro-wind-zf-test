@@ -10,22 +10,46 @@ import TextRoll from '@/components/shared/ui/text-roll.astro';
       <div class="lg:col-span-7">
         <span class="inline-flex items-center gap-2 rounded-full border border-line bg-ink-2 px-3 py-1 text-xs font-mono uppercase tracking-wider text-signal mb-6">
           <span class="size-1.5 rounded-full bg-signal"></span>
-          Interactive Lead-Leak Diagnostic
+          Lead follow-up calculator
         </span>
 
         <h2 id="roi-heading" class="font-display text-title font-bold text-bone tracking-tight">
-          Calculate the cost of slow follow-up.
+          Estimate what delayed inquiries could be worth.
         </h2>
         <p class="mt-4 max-w-[54ch] text-mute leading-relaxed">
-          When web inquiries, missed calls, or Google Local Service Ads wait hours for a callback, prospects book the next contractor in search results. Adjust the sliders to model your operation.
+          Enter your inquiry volume, average job value, and share of inquiries that wait for a reply. The calculator shows one example of what those inquiries could be worth if some became booked jobs.
         </p>
+
+        <figure class="mt-6 rounded-xl border border-line bg-ink-2 px-4 py-4">
+          <figcaption class="text-xs font-mono uppercase tracking-wider text-mute">Example lead flow</figcaption>
+          <ol class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm font-medium text-bone">
+            <li class="flex items-center gap-2">
+              <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5 text-signal" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M5 5h14l2 6v7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-7l2-6Z M3 12h5l2 3h4l2-3h5" />
+              </svg>
+              Capture
+            </li>
+            <li class="flex items-center gap-2">
+              <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5 text-signal" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="9" cy="8" r="3" /><path d="M3 19v-1a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v1m1-9 2 2 4-4" />
+              </svg>
+              Assign
+            </li>
+            <li class="flex items-center gap-2">
+              <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5 text-signal" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20 16a2 2 0 0 1-2 2H9l-5 3V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10ZM8 9h8m-8 4h5" />
+              </svg>
+              Follow up
+            </li>
+          </ol>
+        </figure>
 
         <div class="mt-10 space-y-8 rounded-2xl border border-line bg-ink-2/70 p-6 sm:p-8">
           <!-- Slider 1: Monthly Leads -->
           <div>
             <div class="flex items-center justify-between gap-4 mb-3">
               <label for="roi-leads" class="text-sm font-medium text-bone">
-                Monthly Inbound Calls & Web Inquiries
+                Monthly calls and web inquiries
               </label>
               <span id="roi-leads-val" class="font-mono text-base font-bold text-signal bg-ink px-3 py-1 rounded-full border border-line">
                 80 / mo
@@ -42,8 +66,7 @@ import TextRoll from '@/components/shared/ui/text-roll.astro';
             />
             <div class="flex justify-between text-xs font-mono text-dim mt-1.5">
               <span>20 leads/mo</span>
-              <span>200 leads/mo</span>
-              <span>400+ leads/mo</span>
+              <span>400 leads/mo</span>
             </div>
           </div>
 
@@ -51,7 +74,7 @@ import TextRoll from '@/components/shared/ui/text-roll.astro';
           <div>
             <div class="flex items-center justify-between gap-4 mb-3">
               <label for="roi-ticket" class="text-sm font-medium text-bone">
-                Average Booked Job / Project Value
+                Average booked job value
               </label>
               <span id="roi-ticket-val" class="font-mono text-base font-bold text-signal bg-ink px-3 py-1 rounded-full border border-line">
                 $2,500
@@ -68,8 +91,7 @@ import TextRoll from '@/components/shared/ui/text-roll.astro';
             />
             <div class="flex justify-between text-xs font-mono text-dim mt-1.5">
               <span>$300</span>
-              <span>$5,000</span>
-              <span>$12,000+</span>
+              <span>$12,000</span>
             </div>
           </div>
 
@@ -77,7 +99,7 @@ import TextRoll from '@/components/shared/ui/text-roll.astro';
           <div>
             <div class="flex items-center justify-between gap-4 mb-3">
               <label for="roi-leak" class="text-sm font-medium text-bone">
-                After-Hours, Voicemail, or Slow Reply Rate (&gt;15 mins)
+                Share of inquiries with a delayed reply
               </label>
               <span id="roi-leak-val" class="font-mono text-base font-bold text-signal bg-ink px-3 py-1 rounded-full border border-line">
                 25%
@@ -86,16 +108,16 @@ import TextRoll from '@/components/shared/ui/text-roll.astro';
             <input
               id="roi-leak"
               type="range"
-              min="10"
+              min="0"
               max="50"
               step="5"
               value="25"
               class="w-full accent-[#A22A36] h-2 bg-ink rounded-lg cursor-pointer"
             />
             <div class="flex justify-between text-xs font-mono text-dim mt-1.5">
-              <span>10% (Tight triage)</span>
-              <span>25% (Industry avg)</span>
-              <span>50% (Heavy leak)</span>
+              <span>0%</span>
+              <span>25%</span>
+              <span>50%</span>
             </div>
           </div>
         </div>
@@ -107,34 +129,27 @@ import TextRoll from '@/components/shared/ui/text-roll.astro';
           <div class="absolute -top-24 -right-24 size-56 rounded-full bg-signal/15 blur-3xl pointer-events-none" aria-hidden="true"></div>
 
           <p class="font-mono text-xs uppercase tracking-wider text-mute">
-            Estimated Annual Revenue Left on the Table
+            Example annual gross job value
           </p>
           <p id="roi-annual-out" class="mt-3 font-display text-[clamp(2.75rem,5vw,4.25rem)] leading-none font-extrabold text-bone tracking-tight">
             $210,000
           </p>
           <p class="mt-2 text-xs font-mono text-signal">
-            ≈ <span id="roi-monthly-out">$17,500</span> / month in uncaptured opportunities
+            ≈ <span id="roi-monthly-out">$17,500</span> / month in this scenario
           </p>
 
-          <div class="mt-8 grid grid-cols-2 gap-4 border-t border-b border-line py-6">
+          <div class="mt-8 border-t border-b border-line py-6">
             <div>
-              <p class="font-mono text-xs text-mute uppercase">Recoverable Jobs</p>
+              <p class="font-mono text-xs text-mute uppercase">Example bookings</p>
               <p id="roi-jobs-out" class="mt-1 font-display text-2xl font-bold text-bone">
                 7 jobs / mo
               </p>
-              <p class="text-[11px] text-dim mt-0.5">At 35% close on rescued leads</p>
-            </div>
-            <div>
-              <p class="font-mono text-xs text-mute uppercase">Staff Time Saved</p>
-              <p id="roi-hours-out" class="mt-1 font-display text-2xl font-bold text-bone">
-                20 hrs / mo
-              </p>
-              <p class="text-[11px] text-dim mt-0.5">Automated intake & CRM routing</p>
+              <p class="text-[11px] text-dim mt-0.5">Assumes 35% of delayed inquiries book</p>
             </div>
           </div>
 
           <p class="mt-6 text-xs text-mute leading-relaxed">
-            *Illustrative model based on conservative 35% booking conversion when missed or delayed inquiries receive sub-60-second automated acknowledgement and assigned owner dispatch.
+            Planning example only. The 35% booking rate is an assumption, not a benchmark or guarantee. The figures show hypothetical gross job value, not profit or measured revenue loss.
           </p>
 
           <div class="mt-8 flex flex-col gap-3">
@@ -145,7 +160,7 @@ import TextRoll from '@/components/shared/ui/text-roll.astro';
               data-btn
             >
               <span class="btn-fill bg-bone" aria-hidden="true"></span>
-              <TextRoll text="Plug This Leak — Request Free Audit" />
+              <TextRoll text="Request a lead-flow audit" />
               <span class="btn-icon" data-dir="right">
                 <Icon name="arrow-right" />
                 <Icon name="arrow-right" />
@@ -170,7 +185,8 @@ import TextRoll from '@/components/shared/ui/text-roll.astro';
       const leadsInput = document.getElementById('roi-leads');
       const ticketInput = document.getElementById('roi-ticket');
       const leakInput = document.getElementById('roi-leak');
-      if (!leadsInput || !ticketInput || !leakInput) return;
+      if (!leadsInput || !ticketInput || !leakInput || leadsInput.dataset.roiBound) return;
+      leadsInput.dataset.roiBound = 'true';
 
       const leadsVal = document.getElementById('roi-leads-val');
       const ticketVal = document.getElementById('roi-ticket-val');
@@ -178,7 +194,6 @@ import TextRoll from '@/components/shared/ui/text-roll.astro';
       const annualOut = document.getElementById('roi-annual-out');
       const monthlyOut = document.getElementById('roi-monthly-out');
       const jobsOut = document.getElementById('roi-jobs-out');
-      const hoursOut = document.getElementById('roi-hours-out');
       const ctaBtn = document.getElementById('roi-cta-btn');
 
       const fmt = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
@@ -186,23 +201,23 @@ import TextRoll from '@/components/shared/ui/text-roll.astro';
       function update() {
         const leads = Number(leadsInput.value) || 80;
         const ticket = Number(ticketInput.value) || 2500;
-        const leakPct = Number(leakInput.value) || 25;
+        const leakPct = Number(leakInput.value);
 
         const leakedLeads = leads * (leakPct / 100);
-        const recoverableJobs = Math.max(1, Math.round(leakedLeads * 0.35));
-        const monthlyLost = recoverableJobs * ticket;
-        const annualLost = monthlyLost * 12;
-        const hoursSaved = Math.max(4, Math.round(leads * 0.25));
+        const exampleBookings = leakedLeads * 0.35;
+        const monthlyValue = exampleBookings * ticket;
+        const annualValue = monthlyValue * 12;
 
         if (leadsVal) leadsVal.textContent = leads + ' / mo';
         if (ticketVal) ticketVal.textContent = fmt.format(ticket);
         if (leakVal) leakVal.textContent = leakPct + '%';
-        if (monthlyOut) monthlyOut.textContent = fmt.format(monthlyLost);
-        if (annualOut) annualOut.textContent = fmt.format(annualLost);
-        if (jobsOut) jobsOut.textContent = recoverableJobs + (recoverableJobs === 1 ? ' job / mo' : ' jobs / mo');
-        if (hoursOut) hoursOut.textContent = hoursSaved + ' hrs / mo';
+        if (monthlyOut) monthlyOut.textContent = fmt.format(monthlyValue);
+        if (annualOut) annualOut.textContent = fmt.format(annualValue);
+        if (jobsOut) {
+          jobsOut.textContent = exampleBookings.toLocaleString('en-US', { maximumFractionDigits: 2 }) + (exampleBookings === 1 ? ' job / mo' : ' jobs / mo');
+        }
 
-        const summary = `ROI Diagnostic: ${leads} leads/mo, $${ticket} avg job, ${leakPct}% leak rate (~${fmt.format(monthlyLost)}/mo recoverable).`;
+        const summary = `ROI Diagnostic: ${leads} leads/mo, $${ticket} avg job, ${leakPct}% leak rate (${fmt.format(monthlyValue)}/mo in an example gross job value scenario).`;
         const auditMsg = document.getElementById('message');
         if (auditMsg && (!auditMsg.value || auditMsg.value.startsWith('ROI Diagnostic:'))) {
           auditMsg.value = summary;
