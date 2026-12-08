@@ -3,12 +3,18 @@ import Icon from '@/components/shared/icons/icon.astro';
 import TextRoll from '@/components/shared/ui/text-roll.astro';
 ---
 
-<section id="calculator" class="relative isolate overflow-hidden border-t border-line py-24 md:py-32 scroll-mt-24" aria-labelledby="roi-heading">
+<section
+  id="calculator"
+  class="relative isolate overflow-hidden border-t border-line py-24 md:py-32 scroll-mt-24"
+  aria-labelledby="roi-heading"
+>
   <div class="shell">
     <div class="grid grid-cols-1 gap-12 lg:grid-cols-12 lg:items-center">
       <!-- Left: Interactive Controls -->
       <div class="lg:col-span-7">
-        <span class="inline-flex items-center gap-2 rounded-full border border-line bg-ink-2 px-3 py-1 text-xs font-mono uppercase tracking-wider text-signal mb-6">
+        <span
+          class="inline-flex items-center gap-2 rounded-full border border-line bg-ink-2 px-3 py-1 text-xs font-mono uppercase tracking-wider text-signal mb-6"
+        >
           <span class="size-1.5 rounded-full bg-signal"></span>
           Lead follow-up calculator
         </span>
@@ -17,27 +23,56 @@ import TextRoll from '@/components/shared/ui/text-roll.astro';
           Estimate what delayed inquiries could be worth.
         </h2>
         <p class="mt-4 max-w-[54ch] text-mute leading-relaxed">
-          Enter your inquiry volume, average job value, and share of inquiries that wait for a reply. The calculator shows one example of what those inquiries could be worth if some became booked jobs.
+          Enter your inquiry volume, average job value, and share of inquiries that wait for a reply. The calculator
+          shows one example of what those inquiries could be worth if some became booked jobs.
         </p>
 
         <figure class="mt-6 rounded-xl border border-line bg-ink-2 px-4 py-4">
           <figcaption class="text-xs font-mono uppercase tracking-wider text-mute">Example lead flow</figcaption>
           <ol class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm font-medium text-bone">
             <li class="flex items-center gap-2">
-              <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5 text-signal" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M5 5h14l2 6v7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-7l2-6Z M3 12h5l2 3h4l2-3h5" />
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                class="size-5 text-signal"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M5 5h14l2 6v7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-7l2-6Z M3 12h5l2 3h4l2-3h5"></path>
               </svg>
               Capture
             </li>
             <li class="flex items-center gap-2">
-              <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5 text-signal" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="9" cy="8" r="3" /><path d="M3 19v-1a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v1m1-9 2 2 4-4" />
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                class="size-5 text-signal"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <circle cx="9" cy="8" r="3"></circle><path d="M3 19v-1a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v1m1-9 2 2 4-4"
+                ></path>
               </svg>
               Assign
             </li>
             <li class="flex items-center gap-2">
-              <svg aria-hidden="true" viewBox="0 0 24 24" class="size-5 text-signal" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M20 16a2 2 0 0 1-2 2H9l-5 3V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10ZM8 9h8m-8 4h5" />
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                class="size-5 text-signal"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M20 16a2 2 0 0 1-2 2H9l-5 3V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10ZM8 9h8m-8 4h5"></path>
               </svg>
               Follow up
             </li>
@@ -48,10 +83,11 @@ import TextRoll from '@/components/shared/ui/text-roll.astro';
           <!-- Slider 1: Monthly Leads -->
           <div>
             <div class="flex items-center justify-between gap-4 mb-3">
-              <label for="roi-leads" class="text-sm font-medium text-bone">
-                Monthly calls and web inquiries
-              </label>
-              <span id="roi-leads-val" class="font-mono text-base font-bold text-signal bg-ink px-3 py-1 rounded-full border border-line">
+              <label for="roi-leads" class="text-sm font-medium text-bone"> Monthly calls and web inquiries </label>
+              <span
+                id="roi-leads-val"
+                class="font-mono text-base font-bold text-signal bg-ink px-3 py-1 rounded-full border border-line"
+              >
                 80 / mo
               </span>
             </div>
@@ -73,10 +109,11 @@ import TextRoll from '@/components/shared/ui/text-roll.astro';
           <!-- Slider 2: Avg Job Value -->
           <div>
             <div class="flex items-center justify-between gap-4 mb-3">
-              <label for="roi-ticket" class="text-sm font-medium text-bone">
-                Average booked job value
-              </label>
-              <span id="roi-ticket-val" class="font-mono text-base font-bold text-signal bg-ink px-3 py-1 rounded-full border border-line">
+              <label for="roi-ticket" class="text-sm font-medium text-bone"> Average booked job value </label>
+              <span
+                id="roi-ticket-val"
+                class="font-mono text-base font-bold text-signal bg-ink px-3 py-1 rounded-full border border-line"
+              >
                 $2,500
               </span>
             </div>
@@ -101,7 +138,10 @@ import TextRoll from '@/components/shared/ui/text-roll.astro';
               <label for="roi-leak" class="text-sm font-medium text-bone">
                 Share of inquiries with a delayed reply
               </label>
-              <span id="roi-leak-val" class="font-mono text-base font-bold text-signal bg-ink px-3 py-1 rounded-full border border-line">
+              <span
+                id="roi-leak-val"
+                class="font-mono text-base font-bold text-signal bg-ink px-3 py-1 rounded-full border border-line"
+              >
                 25%
               </span>
             </div>
@@ -125,13 +165,20 @@ import TextRoll from '@/components/shared/ui/text-roll.astro';
 
       <!-- Right: Live Financial Output Card -->
       <div class="lg:col-span-5">
-        <div class="relative overflow-hidden rounded-2xl border border-signal/50 bg-ink-2 p-8 sm:p-10 shadow-[0_24px_70px_rgba(0,0,0,0.65)]">
-          <div class="absolute -top-24 -right-24 size-56 rounded-full bg-signal/15 blur-3xl pointer-events-none" aria-hidden="true"></div>
+        <div
+          class="relative overflow-hidden rounded-2xl border border-signal/50 bg-ink-2 p-8 sm:p-10 shadow-[0_24px_70px_rgba(0,0,0,0.65)]"
+        >
+          <div
+            class="absolute -top-24 -right-24 size-56 rounded-full bg-signal/15 blur-3xl pointer-events-none"
+            aria-hidden="true"
+          >
+          </div>
 
-          <p class="font-mono text-xs uppercase tracking-wider text-mute">
-            Example annual gross job value
-          </p>
-          <p id="roi-annual-out" class="mt-3 font-display text-[clamp(2.75rem,5vw,4.25rem)] leading-none font-extrabold text-bone tracking-tight">
+          <p class="font-mono text-xs uppercase tracking-wider text-mute">Example annual gross job value</p>
+          <p
+            id="roi-annual-out"
+            class="mt-3 font-display text-[clamp(2.75rem,5vw,4.25rem)] leading-none font-extrabold text-bone tracking-tight"
+          >
             $210,000
           </p>
           <p class="mt-2 text-xs font-mono text-signal">
@@ -141,15 +188,14 @@ import TextRoll from '@/components/shared/ui/text-roll.astro';
           <div class="mt-8 border-t border-b border-line py-6">
             <div>
               <p class="font-mono text-xs text-mute uppercase">Example bookings</p>
-              <p id="roi-jobs-out" class="mt-1 font-display text-2xl font-bold text-bone">
-                7 jobs / mo
-              </p>
+              <p id="roi-jobs-out" class="mt-1 font-display text-2xl font-bold text-bone">7 jobs / mo</p>
               <p class="text-[11px] text-dim mt-0.5">Assumes 35% of delayed inquiries book</p>
             </div>
           </div>
 
           <p class="mt-6 text-xs text-mute leading-relaxed">
-            Planning example only. The 35% booking rate is an assumption, not a benchmark or guarantee. The figures show hypothetical gross job value, not profit or measured revenue loss.
+            Planning example only. The 35% booking rate is an assumption, not a benchmark or guarantee. The figures show
+            hypothetical gross job value, not profit or measured revenue loss.
           </p>
 
           <div class="mt-8 flex flex-col gap-3">
@@ -214,7 +260,9 @@ import TextRoll from '@/components/shared/ui/text-roll.astro';
         if (monthlyOut) monthlyOut.textContent = fmt.format(monthlyValue);
         if (annualOut) annualOut.textContent = fmt.format(annualValue);
         if (jobsOut) {
-          jobsOut.textContent = exampleBookings.toLocaleString('en-US', { maximumFractionDigits: 2 }) + (exampleBookings === 1 ? ' job / mo' : ' jobs / mo');
+          jobsOut.textContent =
+            exampleBookings.toLocaleString('en-US', { maximumFractionDigits: 2 }) +
+            (exampleBookings === 1 ? ' job / mo' : ' jobs / mo');
         }
 
         const summary = `ROI Diagnostic: ${leads} leads/mo, $${ticket} avg job, ${leakPct}% leak rate (${fmt.format(monthlyValue)}/mo in an example gross job value scenario).`;
