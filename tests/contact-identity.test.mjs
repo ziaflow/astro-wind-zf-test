@@ -98,6 +98,18 @@ test('contact sends the saved lead ID and suppresses test submissions and conver
       assert.equal(outbound.length, 1);
       assert.equal(outbound[0].lead_id, 'persisted-lead');
       assert.equal(outbound[0].submission_id, 'receipt-id');
-    } else assert.equal(outbound.length, 0);
+    } else {
+      assert.equal(outbound.length, 0);
+      const nativeResponse = await route.POST({
+        request: new Request('https://ziaflow.com/api/contact', {
+          method: 'POST',
+          headers: { accept: 'text/html' },
+          body: new URLSearchParams({ email: 'fixture@example.invalid', message: 'Browser form' }),
+        }),
+      });
+      assert.equal(nativeResponse.status, 303);
+      assert.equal(nativeResponse.headers.get('location'), '/thank-you');
+      assert.equal(outbound.length, 0);
+    }
   }
 });
