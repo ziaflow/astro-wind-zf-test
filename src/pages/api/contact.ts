@@ -466,6 +466,10 @@ export const POST: APIRoute = async ({ request }) => {
       deliveryPipeline: delivery.pipeline,
     });
 
+    if (contentType.includes('application/x-www-form-urlencoded') && request.headers.get('accept')?.includes('text/html')) {
+      return new Response(null, { status: 303, headers: { Location: '/thank-you' } });
+    }
+
     return json(
       {
         message: 'Thanks! We received your message.',

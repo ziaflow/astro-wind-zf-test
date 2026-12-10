@@ -39,7 +39,8 @@ const field =
 
     <form
       class="lg:col-span-6 lg:col-start-7"
-      novalidate
+      method="post"
+      action="/api/contact"
       data-sales-form
       data-error-name={fields.name.error}
       data-error-email={fields.email.error}
