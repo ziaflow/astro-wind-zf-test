@@ -24,7 +24,7 @@ const accentVars = `:root{--color-signal:${site.accent};--color-signal-soft:colo
 
 interface MetadataProp extends Omit<MetaData, 'canonical'> {
   image?: string;
-  canonical?: string | URL;
+  canonical?: string | URL | null;
 }
 
 interface Props {
@@ -72,7 +72,7 @@ const openGraph = {
       {...metadata}
       title={title}
       description={description}
-      canonical={canonical.toString()}
+      canonical={metadata?.canonical === null ? '' : canonical.toString()}
       ignoreTitleTemplate={metadata?.ignoreTitleTemplate ?? true}
       openGraph={openGraph}
     />

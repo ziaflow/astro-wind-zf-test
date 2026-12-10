@@ -59,3 +59,11 @@ test('booking retains a direct calendar link when an embed cannot load', async (
   expect(tags(html, 'iframe').some((tag) => tag.title === 'Book a consultation')).toBe(true);
   expect(tags(html, 'a').some((tag) => tag.href?.startsWith('https://calendly.com/jeremy-sanchez-ziaflow'))).toBe(true);
 });
+
+test('an unknown URL returns a noindex 404 without a canonical', async ({ request }) => {
+  const response = await request.get('/missing-page-metadata-regression');
+  expect(response.status()).toBe(404);
+  const html = await response.text();
+  expect(meta(html, 'robots')).toContain('noindex');
+  expect(tags(html, 'link').filter((tag) => tag.rel === 'canonical')).toHaveLength(0);
+});
