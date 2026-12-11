@@ -62,8 +62,6 @@ export const LEGACY_REDIRECTS: Record<string, string> = {
   // Legacy Service & Sub-technology Slugs
   '/services/astro': '/services/web-development',
   '/services/react': '/services/web-development',
-  '/services/wix': '/services/web-development',
-  '/services/shopify': '/services/ecommerce',
 
   // Case Studies - consolidated to /case-studies/:slug
   '/phoenix-commercial-hvac-lead-intake': '/case-studies/phoenix-commercial-hvac-lead-intake',
