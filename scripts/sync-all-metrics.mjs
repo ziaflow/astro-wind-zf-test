@@ -122,12 +122,12 @@ async function syncIndexNow() {
       console.log(`✅ IndexNow submission successful (${uniqueUrls.length} URLs submitted to Bing/Yandex)`);
       results.indexnow = { status: 'success', urls_submitted: uniqueUrls.length };
     } else {
-      const errText = await res.text();
-      throw new Error(`IndexNow HTTP ${res.status}: ${errText}`);
+      console.error(`❌ IndexNow submission failed: HTTP ${res.status}`);
+      results.indexnow = { status: 'failed', http_status: res.status };
     }
-  } catch (err) {
-    console.error('❌ IndexNow submission failed:', err.message);
-    results.indexnow = { status: 'failed', error: err.message };
+  } catch {
+    console.error('❌ IndexNow submission failed: request unavailable.');
+    results.indexnow = { status: 'failed' };
   }
 }
 
@@ -340,7 +340,7 @@ async function syncGoogle() {
   }
 }
 
-async function scanAndSyncErrorsAndIssues(fetcher = fetch) {
+async function scanAndSyncErrorsAndIssues(fetcher = fetch, upstream = {}) {
   console.log('\n--- 4. Errors & Operational Issues Audit ---');
   if (!SUPABASE_URL || !SUPABASE_KEY) {
     console.warn('⚠️ Missing Supabase credentials. Cannot complete errors audit.');
@@ -355,6 +355,13 @@ async function scanAndSyncErrorsAndIssues(fetcher = fetch) {
     console.warn(`⚠️ Audit check incomplete: ${check}${status === undefined ? '' : ` (HTTP ${status})`}`);
   };
   const base = SUPABASE_URL.replace(/\/$/, '');
+
+  // Record failures before writing the health row, even if the other checks pass.
+  for (const name of ['indexnow', 'bing']) {
+    if (upstream[name]?.status === 'failed') noteFailure(name, upstream[name].http_status);
+  }
+  if (upstream.google && upstream.google.status !== 'success') noteFailure('google');
+  if (upstream.freshness && upstream.freshness.status !== 'passed') noteFailure('freshness');
 
   // A. Check for Failed Lead Submissions (Intake & Delivery Drop-offs)
   try {
@@ -445,6 +452,8 @@ async function scanAndSyncErrorsAndIssues(fetcher = fetch) {
         clarity_status: failedChecks.some(({ check }) => check === 'clarity_metrics') ? 'unverified' : 'checked',
         indexnow_status: results.indexnow.status,
         google_status: results.google.status,
+        bing_status: results.bing.status,
+        freshness_status: results.freshness.status,
         active_issues_count: issuesFound.length,
         failed_checks: [...failedChecks],
       },
@@ -454,19 +463,30 @@ async function scanAndSyncErrorsAndIssues(fetcher = fetch) {
       guardrails: {},
     };
 
-    const allFindingsToUpsert = [healthFinding, ...issuesFound];
-    const upsertRes = await fetcher(`${base}/rest/v1/website_optimization_findings?on_conflict=fingerprint`, {
-      method: 'POST',
-      headers: {
-        apikey: SUPABASE_KEY,
-        Authorization: `Bearer ${SUPABASE_KEY}`,
-        'Content-Type': 'application/json',
-        Prefer: 'resolution=merge-duplicates,return=minimal',
-      },
-      body: JSON.stringify(allFindingsToUpsert),
-    });
+    // PostgREST bulk inserts require identical keys on every row.
+    const allFindingsToUpsert = [healthFinding, ...issuesFound.map((issue) => ({ ...issue, guardrails: {} }))];
+    const upsertRes = await fetcher(
+      `${base}/rest/v1/website_optimization_findings?on_conflict=fingerprint&select=fingerprint,status`,
+      {
+        method: 'POST',
+        headers: {
+          apikey: SUPABASE_KEY,
+          Authorization: `Bearer ${SUPABASE_KEY}`,
+          'Content-Type': 'application/json',
+          Prefer: 'resolution=merge-duplicates,return=representation',
+        },
+        body: JSON.stringify(allFindingsToUpsert),
+      }
+    );
 
-    if (upsertRes.ok) {
+    const saved = upsertRes.ok ? await upsertRes.json() : null;
+    if (
+      Array.isArray(saved) &&
+      saved.length === allFindingsToUpsert.length &&
+      allFindingsToUpsert.every(({ fingerprint, status }) =>
+        saved.some((row) => row.fingerprint === fingerprint && row.status === status)
+      )
+    ) {
       console.log(`✅ Upserted ${allFindingsToUpsert.length} record(s) into public.website_optimization_findings.`);
     } else {
       noteFailure('findings_write', upsertRes.status);
@@ -511,8 +531,8 @@ async function main() {
   await syncIndexNow();
   await syncBingWebmaster();
   await syncGoogle();
-  await scanAndSyncErrorsAndIssues();
   await checkFreshness();
+  await scanAndSyncErrorsAndIssues(fetch, results);
 
   console.log('\n========================================================');
   console.log('📊 Daily Sync Results Summary:');
