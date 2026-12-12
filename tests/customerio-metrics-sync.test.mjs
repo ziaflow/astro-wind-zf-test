@@ -17,10 +17,16 @@ const dailyReport = () => ({
   start: '2026-11-01 00:00:00 +0000 UTC',
   end: '2026-11-03 00:00:00 +0000 UTC',
   res: 'days',
-  metric: { series: {
-    sent: [10, 8], delivered: [9, 7], opened: [5, 4], clicked: [2, 1],
-    unsubscribed: [0, 1], spammed: [1, 0],
-  } },
+  metric: {
+    series: {
+      sent: [10, 8],
+      delivered: [9, 7],
+      opened: [5, 4],
+      clicked: [2, 1],
+      unsubscribed: [0, 1],
+      spammed: [1, 0],
+    },
+  },
 });
 
 test('maps Customer.io series to metrics_customerio_daily with on_conflict merge', async () => {
@@ -31,7 +37,9 @@ test('maps Customer.io series to metrics_customerio_daily with on_conflict merge
       assert.equal(options.method, 'GET');
       assert.equal(request.origin + request.pathname, 'https://api.customer.io/v1/campaigns/4/metrics');
       assert.deepEqual(Object.fromEntries(request.searchParams), {
-        version: '2', res: 'days', tz: 'UTC',
+        version: '2',
+        res: 'days',
+        tz: 'UTC',
         start: String(Date.parse('2026-11-01T00:00:00Z') / 1000),
         end: String(Date.parse('2026-11-03T00:00:00Z') / 1000),
       });
@@ -80,18 +88,33 @@ test('negative counts or invalid dates reject cleanly', async () => {
 
 test('rejects inconsistent reporting windows and incomplete daily buckets before upsert', async () => {
   for (const mutate of [
-    (report) => { report.start = '2026-10-31 00:00:00 +0000 UTC'; },
-    (report) => { report.end = '2026-11-02 00:00:00 +0000 UTC'; },
-    (report) => { report.res = 'hours'; },
-    (report) => { delete report.metric.series.delivered; },
-    (report) => { report.metric.series.opened.pop(); },
-    (report) => { report.metric.series.clicked[1] = null; },
+    (report) => {
+      report.start = '2026-10-31 00:00:00 +0000 UTC';
+    },
+    (report) => {
+      report.end = '2026-11-02 00:00:00 +0000 UTC';
+    },
+    (report) => {
+      report.res = 'hours';
+    },
+    (report) => {
+      delete report.metric.series.delivered;
+    },
+    (report) => {
+      report.metric.series.opened.pop();
+    },
+    (report) => {
+      report.metric.series.clicked[1] = null;
+    },
   ]) {
     const report = dailyReport();
     mutate(report);
-    await assert.rejects(run(env, async (_, options) => {
-      assert.equal(options.method, 'GET');
-      return json(report);
-    }), /Customer\.io metrics:/);
+    await assert.rejects(
+      run(env, async (_, options) => {
+        assert.equal(options.method, 'GET');
+        return json(report);
+      }),
+      /Customer\.io metrics:/
+    );
   }
 });

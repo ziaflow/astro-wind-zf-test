@@ -65,7 +65,8 @@ export async function run(env = process.env, fetcher = fetch, log = console.log)
   );
 
   // The App API reports UTC bounds as "YYYY-MM-DD HH:mm:ss +0000 UTC".
-  const formatBound = (seconds) => new Date(seconds * 1000).toISOString().replace('T', ' ').replace('.000Z', ' +0000 UTC');
+  const formatBound = (seconds) =>
+    new Date(seconds * 1000).toISOString().replace('T', ' ').replace('.000Z', ' +0000 UTC');
   if (
     responseData?.res !== 'days' ||
     responseData.start !== formatBound(startTimestamp) ||
