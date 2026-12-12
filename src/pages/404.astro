@@ -6,7 +6,11 @@ import { notFoundPage } from '@/data/pages';
 export const prerender = true;
 ---
 
-<Layout title={notFoundPage.meta.title} description={notFoundPage.meta.description}>
+<Layout
+  title={notFoundPage.meta.title}
+  description={notFoundPage.meta.description}
+  metadata={{ canonical: null, robots: { index: false, follow: true } }}
+>
   <section class="shell flex min-h-[85dvh] flex-col justify-center py-24 md:py-32">
     <p class="font-mono text-label text-signal uppercase">{notFoundPage.eyebrow}</p>
     <h1 class="mt-4 font-display text-hero font-extrabold tracking-[-0.04em] text-bone">
