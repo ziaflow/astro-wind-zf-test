@@ -51,30 +51,31 @@ export const prerender = true;
         'Clear documentation covering daily inquiry triage, exception handling, manual recovery steps, and agreed client responsibilities.',
     },
   ]}
+  processTitle="See what happens to an inquiry."
   processSteps={[
     {
-      step: 'Step 1 · Audit & Access',
-      title: 'Inquiry Path Mapping',
+      step: 'Step 1 · Accept & record',
+      title: 'Capture the request',
       description:
-        'We inventory agreed forms and endpoints, confirm client administrative access, and map existing failure points and notification delays.',
+        'In this configured example, a Phoenix service business receives a website inquiry. The agreed intake path accepts it and records a receipt for the team to review.',
     },
     {
-      step: 'Step 2 · Implementation',
-      title: 'Capture & Routing Setup',
+      step: 'Step 2 · Assign',
+      title: 'Give it an owner',
       description:
-        'We implement server-side receipt logging, connect CRM/email webhooks, and configure internal alert templates.',
+        'The team assigns a staff owner and a next action in its agreed workspace. If the owner is unavailable, the team follows its documented backup process.',
     },
     {
-      step: 'Step 3 · Verification',
-      title: 'End-to-End Test Journey',
+      step: 'Step 3 · Follow up',
+      title: 'Use an approved channel',
       description:
-        'We run labeled test inquiries across mobile and desktop to verify capture, alert delivery, duplicate handling, and database receipts.',
+        'The owner follows up through a channel the business has approved, using its agreed permissions and procedures. A response time depends on the team and the situation.',
     },
     {
-      step: 'Step 4 · Handover & Stabilization',
-      title: 'Runbook Walkthrough',
+      step: 'Step 4 · Verify',
+      title: 'Check what happened',
       description:
-        'We train your designated operator on the runbook, review manual recovery procedures, and monitor the live intake queue during initial stabilization.',
+        'Review the saved receipt and available delivery or follow-up records. Mark missing evidence as unverified; a page view or attempted message is not proof of a booking.',
     },
   ]}
   faqs={[
@@ -113,4 +114,17 @@ export const prerender = true;
     { label: 'View Pricing & Sprint Scopes', href: '/pricing', category: 'Pricing' },
     { label: 'Explore Arizona Case Studies', href: '/case-studies', category: 'Case Studies' },
   ]}
-/>
+>
+  <div slot="process-detail" class="mt-8 max-w-3xl space-y-5">
+    <p class="text-sm leading-relaxed text-mute">
+      This is an example of an agreed configuration, not a claim that these connections are already live for every
+      business. ZiaFlow's own CRM handoff and individual inquiry-to-booking attribution remain to be verified.
+    </p>
+    <a
+      href="/booking"
+      class="inline-flex items-center gap-2 rounded-full border border-line-strong bg-ink-2 px-6 py-3 text-sm font-semibold text-bone transition hover:border-signal hover:text-signal"
+    >
+      Book a 15-minute workflow review <span aria-hidden="true">→</span>
+    </a>
+  </div>
+</KairoServicePage>
