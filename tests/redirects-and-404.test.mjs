@@ -32,8 +32,6 @@ test('redirects in astro.config.ts cover all critical legacy endpoints without l
     '/blog/phoenix-commercial-hvac-lead-intake': '/case-studies/phoenix-commercial-hvac-lead-intake',
     '/services/astro': '/services/web-development',
     '/services/react': '/services/web-development',
-    '/services/wix': '/services/web-development',
-    '/services/shopify': '/services/ecommerce',
     '/case-studies/scottsdale-dental-patient-intake-automation': '/case-studies',
     '/category/strategy': '/blog',
     '/category/tutorial': '/blog',
@@ -56,6 +54,12 @@ test('redirects in astro.config.ts cover all critical legacy endpoints without l
   for (const [from, to] of Object.entries(redirects)) {
     assert.notEqual(from, to, `Self-referential redirect detected on ${from}`);
     assert.equal(Boolean(redirects[to]), false, `Redirect chain detected: ${from} -> ${to} -> ${redirects[to]}`);
+  }
+});
+
+test('first-class commerce platform URLs are not redirected to the hubs', () => {
+  for (const slug of ['shopify', 'shopify-plus', 'wix', 'webflow', 'wordpress']) {
+    assert.equal(redirects['/services/' + slug], undefined);
   }
 });
 

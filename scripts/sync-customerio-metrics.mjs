@@ -48,10 +48,10 @@ export async function run(env = process.env, fetcher = fetch, log = console.log)
   }
 
   const startTimestamp = Math.floor(new Date(`${start}T00:00:00Z`).getTime() / 1000);
-  const endTimestamp = Math.floor(new Date(`${end}T23:59:59Z`).getTime() / 1000);
+  const endTimestamp = Date.parse(end) / 1000 + 86400;
 
   // Fetch campaign metrics from Customer.io App API
-  const metricsUrl = `https://api.customer.io/v1/campaigns/${campaignId}/metrics?period=day&start=${startTimestamp}&end=${endTimestamp}`;
+  const metricsUrl = `https://api.customer.io/v1/campaigns/${campaignId}/metrics?version=2&res=days&tz=UTC&start=${startTimestamp}&end=${endTimestamp}`;
   const responseData = await request(
     metricsUrl,
     {
@@ -64,36 +64,39 @@ export async function run(env = process.env, fetcher = fetch, log = console.log)
     'Customer.io Campaign Metrics'
   );
 
-  const metricSeries = responseData?.metric || responseData?.metrics || [];
-  const rows = [];
+  // The App API reports UTC bounds as "YYYY-MM-DD HH:mm:ss +0000 UTC".
+  const formatBound = (seconds) =>
+    new Date(seconds * 1000).toISOString().replace('T', ' ').replace('.000Z', ' +0000 UTC');
+  if (
+    responseData?.res !== 'days' ||
+    responseData.start !== formatBound(startTimestamp) ||
+    responseData.end !== formatBound(endTimestamp)
+  ) {
+    throw new Error('Customer.io metrics: unexpected daily reporting window');
+  }
 
-  for (const item of metricSeries) {
-    const dateStr = item.date
-      ? typeof item.date === 'number'
-        ? new Date(item.date * 1000).toISOString().slice(0, 10)
-        : String(item.date).slice(0, 10)
-      : null;
+  const dayCount = (endTimestamp - startTimestamp) / 86400;
+  const fields = ['sent', 'delivered', 'opened', 'clicked', 'unsubscribed', 'spammed'];
+  const series = responseData.metric?.series;
+  for (const field of fields) {
+    if (!Array.isArray(series?.[field]) || series[field].length !== dayCount) {
+      throw new Error(`Customer.io metrics: missing or misaligned ${field} series`);
+    }
+  }
 
-    if (!dateStr || dateStr < start || dateStr > end) continue;
-
-    const parseCount = (v) => {
-      const n = Number(v ?? 0);
-      if (!Number.isSafeInteger(n) || n < 0) throw new Error('Customer.io metrics: negative or invalid count');
-      return n;
-    };
-
-    rows.push({
-      date: dateStr,
+  const rows = Array.from({ length: dayCount }, (_, index) => {
+    const row = {
+      date: new Date((startTimestamp + index * 86400) * 1000).toISOString().slice(0, 10),
       campaign_id: campaignId,
       campaign_name: campaignName,
-      sent: parseCount(item.sent),
-      delivered: parseCount(item.delivered),
-      opened: parseCount(item.opened ?? item.unique_opens),
-      clicked: parseCount(item.clicked ?? item.unique_clicks),
-      unsubscribed: parseCount(item.unsubscribed),
-      spammed: parseCount(item.spammed),
-    });
-  }
+    };
+    for (const field of fields) {
+      const count = series[field][index];
+      if (!Number.isSafeInteger(count) || count < 0) throw new Error('Customer.io metrics: negative or invalid count');
+      row[field] = count;
+    }
+    return row;
+  });
 
   if (rows.length > 0) {
     await request(

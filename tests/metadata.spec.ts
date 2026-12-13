@@ -70,8 +70,9 @@ test('an unknown URL returns a noindex 404 without a canonical', async ({ reques
 
 test('lead forms submit contact details in the POST body before scripts load', async ({ request }) => {
   const html = await (await request.get('/contact')).text();
-  const forms = Array.from(html.matchAll(/<form\b[^>]*>/gi), ([form]) => form)
-    .filter((form) => /data-(?:short-lead|sales)-form/.test(form));
+  const forms = Array.from(html.matchAll(/<form\b[^>]*>/gi), ([form]) => form).filter((form) =>
+    /data-(?:short-lead|sales)-form/.test(form)
+  );
   expect(forms.length).toBeGreaterThan(0);
   for (const form of forms) {
     expect(form).toMatch(/method="post"/i);
