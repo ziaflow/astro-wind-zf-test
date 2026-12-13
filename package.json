@@ -29,7 +29,7 @@
     "fix": "npm run fix:eslint && npm run fix:prettier",
     "fix:eslint": "eslint --fix .",
     "fix:prettier": "prettier -w .",
-    "build:validate": "astro build && npm run check:links",
+    "build:validate": "astro build && node --test tests/layout-shift-bundle.test.mjs && npm run check:links",
     "test:intake": "node --test tests/contact-capture.test.mjs tests/lead-form.test.mjs tests/growth-tools.test.mjs tests/growth-welcome.test.mjs",
     "test:browser": "playwright test --project=chromium",
     "queue": "node scripts/overnight-runner.mjs --status",
