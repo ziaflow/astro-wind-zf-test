@@ -23,6 +23,33 @@ import { readingTimeRemarkPlugin, responsiveTablesRehypePlugin, lazyImagesRehype
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+const webVitalsClsCompatibility = {
+  name: 'ziaflow:web-vitals-cls-compatibility',
+  apply: 'build' as const,
+  enforce: 'pre' as const,
+  transform(code: string, id: string) {
+    if (
+      !/\/node_modules\/web-vitals\/dist\/(?:modules\/lib\/LayoutShiftManager\.js|web-vitals(?:\.attribution)?\.js)$/.test(
+        id.replace(/\\/g, '/').split('?')[0]
+      )
+    ) {
+      return null;
+    }
+
+    // ZIA-29: web-vitals reads the last entry of its own dense CLS array.
+    // Bracket indexing has the same behavior even when Array#at is unavailable.
+    const sourceRead = 'this._sessionEntries.at(-1)';
+    const updated = code.includes(sourceRead)
+      ? code.replace(sourceRead, 'this._sessionEntries[this._sessionEntries.length - 1]')
+      : code.replace(
+          /(hadRecentInput\)return;[^;]*?this\.([\w$]+)\[0\],[\w$]+[ \t]*=[ \t]*)this\.\2\.at\(-1\)/,
+          (_match, prefix: string, key: string) => prefix + 'this.' + key + '[this.' + key + '.length-1]'
+        );
+
+    return updated === code ? null : { code: updated, map: null };
+  },
+};
+
 const hasExternalScripts = false;
 const whenExternalScripts = (items: (() => AstroIntegration) | (() => AstroIntegration)[] = []) =>
   hasExternalScripts ? (Array.isArray(items) ? items.map((item) => item()) : [items()]) : [];
@@ -141,6 +168,7 @@ export default defineConfig({
   }),
 
   vite: {
+    plugins: [webVitalsClsCompatibility],
     resolve: {
       alias: {
         '~': path.resolve(__dirname, './src'),
@@ -155,3 +183,4 @@ export default defineConfig({
     },
   },
 });
+
