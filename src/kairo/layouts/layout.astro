@@ -15,7 +15,6 @@ import SpeedInsights from '@vercel/speed-insights/astro';
 import VercelAnalytics from '@vercel/analytics/astro';
 import { site } from '@/data/site';
 import { DEFAULT_DESCRIPTION, DEFAULT_TITLE } from '@/utils/generate-meta-data';
-import Favicons from '~/components/Favicons.astro';
 import Metadata from '~/components/common/Metadata.astro';
 import SiteVerification from '~/components/common/SiteVerification.astro';
 import type { MetaData } from '~/types';
@@ -24,7 +23,7 @@ const accentVars = `:root{--color-signal:${site.accent};--color-signal-soft:colo
 
 interface MetadataProp extends Omit<MetaData, 'canonical'> {
   image?: string;
-  canonical?: string | URL | null;
+  canonical?: string | URL;
 }
 
 interface Props {
@@ -72,13 +71,13 @@ const openGraph = {
       {...metadata}
       title={title}
       description={description}
-      canonical={metadata?.canonical === null ? '' : canonical.toString()}
+      canonical={canonical.toString()}
       ignoreTitleTemplate={metadata?.ignoreTitleTemplate ?? true}
       openGraph={openGraph}
     />
     <SiteVerification />
     <meta name="theme-color" content="#1A1A1A" />
-    <Favicons />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <meta name="generator" content={Astro.generator} />
     <style is:inline set:html={accentVars}></style>
     <link rel="preconnect" href="https://api.fontshare.com" crossorigin />
