@@ -76,3 +76,14 @@ test('JSON-LD cannot terminate its script through CMS text', () => {
   assert.equal(json.includes('<'), false);
   assert.equal(JSON.parse(json).headline, title);
 });
+
+test('article topics are normalized and publisher LinkedIn is not an author identity', () => {
+  const post = { title: 'Post', category: ' SEO ', tags: [' Local SEO ', '', 'Local SEO', 'Websites'] };
+  const view = postPresentation(post);
+  const schema = buildArticleSchema(post, url);
+  assert.deepEqual(view.tags, ['Local SEO', 'Websites']);
+  assert.equal(schema.articleSection, 'SEO');
+  assert.deepEqual(schema.publisher.sameAs, ['https://www.linkedin.com/company/ziaflow']);
+  assert.equal(schema.author.sameAs, undefined);
+  assert.equal(schema.keywords, undefined);
+});
