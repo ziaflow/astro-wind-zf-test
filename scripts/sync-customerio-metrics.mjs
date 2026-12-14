@@ -1,17 +1,40 @@
+import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
+
+class ValidationError extends Error {
+  constructor(reason) {
+    super(`Customer.io metrics: ${reason}`);
+    this.reason = reason;
+  }
+}
 
 /**
  * Sync daily campaign reporting metrics from Customer.io App API to Supabase metrics_customerio_daily.
  * Deliberately server-only: requires service role key, validates non-negative counts, and performs merge upsert.
  */
-export async function run(env = process.env, fetcher = fetch, log = console.log) {
+export async function run(env = process.env, fetcher = fetch, log = console.log, runId = randomUUID()) {
+  let stage = 'configuration';
+
+  try {
+    await syncMetrics(env, fetcher, log, (nextStage) => {
+      stage = nextStage;
+    });
+  } catch (error) {
+    const event = { source: 'customerio', status: 'failure', stage, run_id: runId };
+    if (error instanceof ValidationError) event.reason = error.reason;
+    console.error(JSON.stringify(event));
+    throw error;
+  }
+}
+
+async function syncMetrics(env, fetcher, log, setStage) {
   async function request(url, options, stage) {
     const response = await fetcher(url, {
       ...options,
       signal: AbortSignal.timeout(30000),
     });
     if (!response.ok) throw new Error(`${stage}: HTTP ${response.status}`);
-    return response.status === 204 ? null : response.json();
+    return response;
   }
 
   const cioKey = env.CUSTOMERIO_APP_API_KEY || env.CIO_APP_API_KEY;
@@ -48,11 +71,12 @@ export async function run(env = process.env, fetcher = fetch, log = console.log)
   }
 
   const startTimestamp = Math.floor(new Date(`${start}T00:00:00Z`).getTime() / 1000);
-  const endTimestamp = Math.floor(new Date(`${end}T23:59:59Z`).getTime() / 1000);
+  const endTimestamp = Date.parse(end) / 1000 + 86400;
 
   // Fetch campaign metrics from Customer.io App API
-  const metricsUrl = `https://api.customer.io/v1/campaigns/${campaignId}/metrics?period=day&start=${startTimestamp}&end=${endTimestamp}`;
-  const responseData = await request(
+  const metricsUrl = `https://api.customer.io/v1/campaigns/${campaignId}/metrics?version=2&res=days&tz=UTC&start=${startTimestamp}&end=${endTimestamp}`;
+  setStage('provider_request');
+  const response = await request(
     metricsUrl,
     {
       method: 'GET',
@@ -64,39 +88,49 @@ export async function run(env = process.env, fetcher = fetch, log = console.log)
     'Customer.io Campaign Metrics'
   );
 
-  const metricSeries = responseData?.metric || responseData?.metrics || [];
-  const rows = [];
-
-  for (const item of metricSeries) {
-    const dateStr = item.date
-      ? typeof item.date === 'number'
-        ? new Date(item.date * 1000).toISOString().slice(0, 10)
-        : String(item.date).slice(0, 10)
-      : null;
-
-    if (!dateStr || dateStr < start || dateStr > end) continue;
-
-    const parseCount = (v) => {
-      const n = Number(v ?? 0);
-      if (!Number.isSafeInteger(n) || n < 0) throw new Error('Customer.io metrics: negative or invalid count');
-      return n;
-    };
-
-    rows.push({
-      date: dateStr,
-      campaign_id: campaignId,
-      campaign_name: campaignName,
-      sent: parseCount(item.sent),
-      delivered: parseCount(item.delivered),
-      opened: parseCount(item.opened ?? item.unique_opens),
-      clicked: parseCount(item.clicked ?? item.unique_clicks),
-      unsubscribed: parseCount(item.unsubscribed),
-      spammed: parseCount(item.spammed),
-    });
+  setStage('response_validation');
+  const body = await response.text();
+  if (!body.trim()) throw new ValidationError('no_content');
+  let responseData;
+  try {
+    responseData = JSON.parse(body);
+  } catch {
+    throw new ValidationError('invalid_json');
   }
 
+  // The App API reports UTC bounds as "YYYY-MM-DD HH:mm:ss +0000 UTC".
+  const formatBound = (seconds) =>
+    new Date(seconds * 1000).toISOString().replace('T', ' ').replace('.000Z', ' +0000 UTC');
+  if (responseData?.res !== 'days') throw new ValidationError('daily_resolution_mismatch');
+  if (responseData.start !== formatBound(startTimestamp) || responseData.end !== formatBound(endTimestamp)) {
+    throw new ValidationError('utc_window_mismatch');
+  }
+
+  const dayCount = (endTimestamp - startTimestamp) / 86400;
+  const fields = ['sent', 'delivered', 'opened', 'clicked', 'unsubscribed', 'spammed'];
+  const series = responseData.metric?.series;
+  for (const field of fields) {
+    if (!Array.isArray(series?.[field])) throw new ValidationError('missing_series');
+    if (series[field].length !== dayCount) throw new ValidationError('misaligned_series');
+  }
+
+  const rows = Array.from({ length: dayCount }, (_, index) => {
+    const row = {
+      date: new Date((startTimestamp + index * 86400) * 1000).toISOString().slice(0, 10),
+      campaign_id: campaignId,
+      campaign_name: campaignName,
+    };
+    for (const field of fields) {
+      const count = series[field][index];
+      if (!Number.isSafeInteger(count) || count < 0) throw new ValidationError('invalid_count');
+      row[field] = count;
+    }
+    return row;
+  });
+
   if (rows.length > 0) {
-    await request(
+    setStage('supabase_persistence');
+    const upsertResponse = await request(
       `${base}/rest/v1/metrics_customerio_daily?on_conflict=date,campaign_id`,
       {
         method: 'POST',
@@ -110,18 +144,14 @@ export async function run(env = process.env, fetcher = fetch, log = console.log)
       },
       'Customer.io metrics upsert'
     );
+    if (upsertResponse.status !== 204) await upsertResponse.json();
   }
 
   log(JSON.stringify({ source: 'customerio', status: rows.length ? 'success' : 'empty', rows_written: rows.length }));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  run().catch((error) => {
-    console.error(
-      /^(Missing |Unexpected |Invalid |Customer\.io )/.test(error.message)
-        ? error.message
-        : 'Customer.io metrics sync failed; check configuration and connectivity'
-    );
+  run().catch(() => {
     process.exitCode = 1;
   });
 }

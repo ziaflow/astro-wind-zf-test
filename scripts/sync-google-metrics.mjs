@@ -1,17 +1,8 @@
 import { pathToFileURL } from 'node:url';
 
-// Deliberately server-only: no anon-key fallback and no fabricated/aggregate input.
-export async function run(env = process.env, fetcher = fetch, log = console.log) {
-  async function request(url, body, headers, stage) {
-    const response = await fetcher(url, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(60000),
-    });
-    if (!response.ok) throw new Error(`${stage}: HTTP ${response.status}`);
-    return response.status === 204 || headers.Prefer?.includes('return=minimal') ? null : response.json();
-  }
+class GoogleSyncError extends Error {}
+
+function syncSettings(env) {
   const required = [
     'SUPABASE_SERVICE_ROLE_KEY',
     'GOOGLE_CLIENT_ID',
@@ -19,10 +10,10 @@ export async function run(env = process.env, fetcher = fetch, log = console.log)
     'GOOGLE_REFRESH_TOKEN',
     'GA4_PROPERTY_ID',
   ];
-  for (const key of required) if (!env[key]) throw new Error(`Missing ${key}`);
+  for (const key of required) if (!env[key]) throw new GoogleSyncError(`Missing ${key}`);
   const base = env.SUPABASE_URL || env.PUBLIC_SUPABASE_URL;
-  if (base !== 'https://ruhnueopjedaywiqhpgi.supabase.co') throw new Error('Unexpected Supabase project URL');
-  if (!/^\d+$/.test(env.GA4_PROPERTY_ID)) throw new Error('Invalid numeric GA4_PROPERTY_ID');
+  if (base !== 'https://ruhnueopjedaywiqhpgi.supabase.co') throw new GoogleSyncError('Unexpected Supabase project URL');
+  if (!/^\d+$/.test(env.GA4_PROPERTY_ID)) throw new GoogleSyncError('Invalid numeric GA4_PROPERTY_ID');
   const end = env.SYNC_END_DATE || new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 10);
   const start = env.SYNC_START_DATE || new Date(Date.parse(end) - 6 * 86400000).toISOString().slice(0, 10);
   for (const date of [start, end]) {
@@ -31,10 +22,14 @@ export async function run(env = process.env, fetcher = fetch, log = console.log)
       !Number.isFinite(Date.parse(date)) ||
       new Date(date).toISOString().slice(0, 10) !== date
     )
-      throw new Error('Invalid sync date');
+      throw new GoogleSyncError('Invalid sync date');
   }
   if (start > end || end > new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 10))
-    throw new Error('Invalid or unfinalized date range');
+    throw new GoogleSyncError('Invalid or unfinalized date range');
+  return { base, start, end };
+}
+
+async function googleHeaders(env, fetcher) {
   const tokenResponse = await fetcher('https://oauth2.googleapis.com/token', {
     method: 'POST',
     body: new URLSearchParams({
@@ -45,10 +40,43 @@ export async function run(env = process.env, fetcher = fetch, log = console.log)
     }),
     signal: AbortSignal.timeout(30000),
   });
-  if (!tokenResponse.ok) throw new Error(`Google OAuth: HTTP ${tokenResponse.status}`);
+  if (!tokenResponse.ok) throw new GoogleSyncError(`Google OAuth: HTTP ${tokenResponse.status}`);
   const { access_token: token } = await tokenResponse.json();
-  if (!token) throw new Error('Google OAuth: missing access token');
-  const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+  if (!token) throw new GoogleSyncError('Google OAuth: missing access token');
+  return { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+}
+
+// Deliberately server-only: no anon-key fallback and no fabricated/aggregate input.
+export async function run(env = process.env, fetcher = fetch, log = console.log, runId = '') {
+  async function request(url, body, headers, operation) {
+    const response = await fetcher(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(60000),
+    });
+    if (!response.ok) throw new GoogleSyncError(`${operation}: HTTP ${response.status}`);
+    return response.status === 204 || headers.Prefer?.includes('return=minimal') ? null : response.json();
+  }
+
+  const logFailure = (source, stage) => {
+    console.error(JSON.stringify({ source, status: 'failure', stage, run_id: runId }));
+  };
+
+  let stage = 'configuration';
+  let settings;
+  let headers;
+  try {
+    settings = syncSettings(env);
+    stage = 'oauth';
+    headers = await googleHeaders(env, fetcher);
+  } catch (error) {
+    if (runId) logFailure('google', stage);
+    if (error instanceof GoogleSyncError) throw error;
+    throw new GoogleSyncError('Google metrics sync failed; check configuration and connectivity');
+  }
+
+  const { base, start, end } = settings;
   let failed = false;
   for (const source of ['ga4', 'gsc']) {
     let date;
@@ -59,6 +87,7 @@ export async function run(env = process.env, fetcher = fetch, log = console.log)
         const sourcePages = [];
         let ga4RowCount;
         for (let offset = 0; ; offset += 25000) {
+          stage = 'report';
           const data =
             source === 'ga4'
               ? await request(
@@ -93,7 +122,9 @@ export async function run(env = process.env, fetcher = fetch, log = console.log)
                   headers,
                   'GSC report'
                 );
-          if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Report invalid response');
+          stage = 'validation';
+          if (!data || typeof data !== 'object' || Array.isArray(data))
+            throw new GoogleSyncError('Report invalid response');
           if (source === 'ga4') {
             // An omitted proto3 rowCount means zero; kind identifies a valid report.
             if (
@@ -101,20 +132,20 @@ export async function run(env = process.env, fetcher = fetch, log = console.log)
               (data.rowCount !== undefined && (!Number.isSafeInteger(data.rowCount) || data.rowCount < 0)) ||
               (data.rows !== undefined && !Array.isArray(data.rows))
             )
-              throw new Error('GA4 report: invalid response');
+              throw new GoogleSyncError('GA4 report: invalid response');
             const count = data.rowCount ?? 0;
             if (ga4RowCount !== undefined && ga4RowCount !== count)
-              throw new Error('GA4 report: inconsistent pagination');
+              throw new GoogleSyncError('GA4 report: inconsistent pagination');
             ga4RowCount = count;
             const received = data.rows?.length ?? 0;
             if (received > 25000 || offset + received > count || (offset < count && received === 0))
-              throw new Error('GA4 report: incomplete pagination');
+              throw new GoogleSyncError('GA4 report: incomplete pagination');
           } else if (
             (data.rows !== undefined && !Array.isArray(data.rows)) ||
             (data.rows === undefined && data.responseAggregationType !== 'byPage')
           ) {
             // Search Console can omit rows for an empty result. Require its aggregation metadata.
-            throw new Error('GSC report: invalid response');
+            throw new GoogleSyncError('GSC report: invalid response');
           }
           if (
             source === 'ga4' &&
@@ -122,7 +153,7 @@ export async function run(env = process.env, fetcher = fetch, log = console.log)
               data.metadata?.dataLossFromOtherRow ||
               data.metadata?.samplingMetadatas?.length)
           )
-            throw new Error('GA4 report: incomplete data');
+            throw new GoogleSyncError('GA4 report: incomplete data');
           const batch = data.rows || [];
           for (const row of batch) {
             if (source === 'ga4') {
@@ -134,10 +165,10 @@ export async function run(env = process.env, fetcher = fetch, log = console.log)
                 row.metricValues.length !== 5 ||
                 row.metricValues.some((v) => typeof v?.value !== 'string' || !v.value.trim())
               )
-                throw new Error('GA4 report: invalid row');
+                throw new GoogleSyncError('GA4 report: invalid row');
               const values = row.metricValues.map((v) => Number(v.value));
               if (values.some((v) => !Number.isFinite(v)) || !Number.isInteger(values[2]))
-                throw new Error('GA4 report: invalid or fractional metrics');
+                throw new GoogleSyncError('GA4 report: invalid or fractional metrics');
               rows.push({
                 date,
                 page_path: row.dimensionValues[0].value,
@@ -154,11 +185,11 @@ export async function run(env = process.env, fetcher = fetch, log = console.log)
                 row.keys.some((k) => typeof k !== 'string') ||
                 ![row.clicks, row.impressions, row.ctr, row.position].every(Number.isFinite)
               )
-                throw new Error('GSC report: invalid row');
+                throw new GoogleSyncError('GSC report: invalid row');
               const page = new URL(row.keys[0]);
               sourcePages.push(page.href);
               if (!['ziaflow.com', 'www.ziaflow.com'].includes(page.hostname))
-                throw new Error('GSC report: unexpected hostname');
+                throw new GoogleSyncError('GSC report: unexpected hostname');
               // Keep URL query strings: stripping them would merge distinct GSC keys.
               rows.push({
                 date,
@@ -172,7 +203,7 @@ export async function run(env = process.env, fetcher = fetch, log = console.log)
             }
           }
           if (source === 'ga4' ? offset + batch.length >= (data.rowCount || 0) : batch.length < 25000) break;
-          if (!batch.length) throw new Error('Report pagination stalled');
+          if (!batch.length) throw new GoogleSyncError('Report pagination stalled');
         }
         const seen = new Map();
         const uniqueRows = [];
@@ -204,7 +235,7 @@ export async function run(env = process.env, fetcher = fetch, log = console.log)
             previous.row.impressions < 0 ||
             row.impressions < 0
           )
-            throw new Error('Report contains colliding page keys; refusing lossy import');
+            throw new GoogleSyncError('Report contains colliding page keys; refusing lossy import');
           const impressions = previous.row.impressions + row.impressions;
           previous.row.position = impressions
             ? (previous.row.position * previous.row.impressions + row.position * row.impressions) / impressions
@@ -215,6 +246,7 @@ export async function run(env = process.env, fetcher = fetch, log = console.log)
           previous.page = null;
         }
         rows = uniqueRows;
+        stage = 'upsert';
         for (let offset = 0; offset < rows.length; offset += 500) {
           await request(
             `${base}/rest/v1/metrics_${source}_daily?on_conflict=${source === 'ga4' ? 'date,page_path' : 'date,page_path,query'}`,
@@ -230,6 +262,7 @@ export async function run(env = process.env, fetcher = fetch, log = console.log)
         }
         log(JSON.stringify({ source, date, status: rows.length ? 'success' : 'empty', rows_written: rows.length }));
       }
+      stage = 'receipt';
       // A coverage marker is written only after every requested day, including empty
       // responses, has been read and all nonempty rows have been persisted.
       await request(
@@ -253,14 +286,15 @@ export async function run(env = process.env, fetcher = fetch, log = console.log)
       );
     } catch (error) {
       failed = true;
-      // Only messages constructed here are safe. Never log provider bodies or network errors.
-      const safe = /^(GA4 report:|GSC report:|ga4 upsert:|gsc upsert:|Report )/.test(error.message)
-        ? error.message
-        : 'Request or response processing failed';
-      log(JSON.stringify({ source, date, status: 'failed', error: safe }));
+      if (runId) {
+        logFailure(source, stage);
+      } else {
+        const safe = error instanceof GoogleSyncError ? error.message : 'Request or response processing failed';
+        log(JSON.stringify({ source, date, status: 'failed', error: safe }));
+      }
     }
   }
-  if (failed) throw new Error('Google metrics sync failed; see per-source logs');
+  if (failed) throw new GoogleSyncError('Google metrics sync failed; see per-source logs');
 }
 
 // Read-only property totals: unlike diagnostic page rows, this query covers the whole period.
