@@ -47,6 +47,13 @@ export function editorialDate(value?: string): string | undefined {
   return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
 }
 
+const JEREMY_AUTHOR_ID = '414218e0-bad0-4713-b24f-8b3dce44c2c0';
+
+export function authorBrandMark(author: Pick<SanityAuthor, '_id' | 'imageUrl'>) {
+  const authorId = author._id?.replace(/^drafts\./, '');
+  return authorId === JEREMY_AUTHOR_ID && !webUrl(author.imageUrl) ? '/favicon.svg' : undefined;
+}
+
 export function postPresentation(post: SanityPost) {
   const published = editorialDate(post.publishedAt);
   const candidate = editorialDate(post.lastReviewedAt);
