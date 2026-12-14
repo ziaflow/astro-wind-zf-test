@@ -1,17 +1,31 @@
+import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 
 /**
  * Sync daily campaign reporting metrics from Customer.io App API to Supabase metrics_customerio_daily.
  * Deliberately server-only: requires service role key, validates non-negative counts, and performs merge upsert.
  */
-export async function run(env = process.env, fetcher = fetch, log = console.log) {
+export async function run(env = process.env, fetcher = fetch, log = console.log, runId = randomUUID()) {
+  let stage = 'configuration';
+
+  try {
+    await syncMetrics(env, fetcher, log, (nextStage) => {
+      stage = nextStage;
+    });
+  } catch (error) {
+    console.error(JSON.stringify({ source: 'customerio', status: 'failure', stage, run_id: runId }));
+    throw error;
+  }
+}
+
+async function syncMetrics(env, fetcher, log, setStage) {
   async function request(url, options, stage) {
     const response = await fetcher(url, {
       ...options,
       signal: AbortSignal.timeout(30000),
     });
     if (!response.ok) throw new Error(`${stage}: HTTP ${response.status}`);
-    return response.status === 204 ? null : response.json();
+    return response;
   }
 
   const cioKey = env.CUSTOMERIO_APP_API_KEY || env.CIO_APP_API_KEY;
@@ -52,7 +66,8 @@ export async function run(env = process.env, fetcher = fetch, log = console.log)
 
   // Fetch campaign metrics from Customer.io App API
   const metricsUrl = `https://api.customer.io/v1/campaigns/${campaignId}/metrics?version=2&res=days&tz=UTC&start=${startTimestamp}&end=${endTimestamp}`;
-  const responseData = await request(
+  setStage('provider_request');
+  const response = await request(
     metricsUrl,
     {
       method: 'GET',
@@ -63,6 +78,9 @@ export async function run(env = process.env, fetcher = fetch, log = console.log)
     },
     'Customer.io Campaign Metrics'
   );
+
+  setStage('response_validation');
+  const responseData = response.status === 204 ? null : await response.json();
 
   // The App API reports UTC bounds as "YYYY-MM-DD HH:mm:ss +0000 UTC".
   const formatBound = (seconds) =>
@@ -99,7 +117,8 @@ export async function run(env = process.env, fetcher = fetch, log = console.log)
   });
 
   if (rows.length > 0) {
-    await request(
+    setStage('supabase_persistence');
+    const upsertResponse = await request(
       `${base}/rest/v1/metrics_customerio_daily?on_conflict=date,campaign_id`,
       {
         method: 'POST',
@@ -113,18 +132,14 @@ export async function run(env = process.env, fetcher = fetch, log = console.log)
       },
       'Customer.io metrics upsert'
     );
+    if (upsertResponse.status !== 204) await upsertResponse.json();
   }
 
   log(JSON.stringify({ source: 'customerio', status: rows.length ? 'success' : 'empty', rows_written: rows.length }));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  run().catch((error) => {
-    console.error(
-      /^(Missing |Unexpected |Invalid |Customer\.io )/.test(error.message)
-        ? error.message
-        : 'Customer.io metrics sync failed; check configuration and connectivity'
-    );
+  run().catch(() => {
     process.exitCode = 1;
   });
 }
