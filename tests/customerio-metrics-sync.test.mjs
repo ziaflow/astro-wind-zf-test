@@ -87,7 +87,7 @@ test('negative counts or invalid dates reject cleanly', async (t) => {
 
   await assert.rejects(
     run(env, fetcher, () => {}),
-    /negative or invalid/
+    /invalid_count/
   );
 });
 
@@ -127,6 +127,49 @@ test('rejects inconsistent reporting windows and incomplete daily buckets before
 
 const privateData = 'synthetic private response body and credential';
 const failureCases = [
+  ...[new Response(null, { status: 204 }), new Response('')].map((response) => ({
+    name: `empty provider response (HTTP ${response.status})`,
+    stage: 'response_validation',
+    reason: 'no_content',
+    responses: [() => response],
+  })),
+  ...[
+    [
+      'utc_window_mismatch',
+      (report) => {
+        report.end = privateData;
+      },
+    ],
+    [
+      'missing_series',
+      (report) => {
+        delete report.metric.series.opened;
+      },
+    ],
+    [
+      'misaligned_series',
+      (report) => {
+        report.metric.series.clicked.pop();
+      },
+    ],
+    [
+      'invalid_count',
+      (report) => {
+        report.metric.series.sent[1] = privateData;
+      },
+    ],
+  ].map(([reason, mutate]) => ({
+    name: reason,
+    stage: 'response_validation',
+    reason,
+    responses: [
+      () => {
+        const report = dailyReport();
+        mutate(report);
+        return json(report);
+      },
+    ],
+  })),
   { name: 'invalid configuration', stage: 'configuration', responses: [] },
   {
     name: 'provider transport error',
@@ -144,11 +187,13 @@ const failureCases = [
   },
   {
     name: 'invalid provider JSON',
+    reason: 'invalid_json',
     stage: 'response_validation',
     responses: [() => new Response(privateData)],
   },
   {
     name: 'invalid provider schema',
+    reason: 'daily_resolution_mismatch',
     stage: 'response_validation',
     responses: [() => json({ metric: privateData })],
   },
@@ -159,9 +204,9 @@ const failureCases = [
   },
 ];
 
-test('cron logs only the failure stage and the run ID returned to the caller', async (t) => {
+test('cron logs sanitized diagnostics and returns only the generic error and run ID', async (t) => {
   const runIds = new Set();
-  for (const { name, stage, responses } of failureCases) {
+  for (const { name, stage, reason, responses } of failureCases) {
     await t.test(name, async (t) => {
       t.mock.property(process, 'env', {
         ...env,
@@ -193,7 +238,7 @@ test('cron logs only the failure stage and the run ID returned to the caller', a
       });
       assert.deepEqual(
         failureLog.mock.calls.map(({ arguments: args }) => args),
-        [[JSON.stringify({ source: 'customerio', status: 'failure', stage, run_id: runId })]]
+        [[JSON.stringify({ source: 'customerio', status: 'failure', stage, run_id: runId, reason })]]
       );
     });
   }
