@@ -13,6 +13,7 @@ const newIdempotencyKey = () =>
 export default function init() {
   const form = $<HTMLFormElement>('[data-sales-form]');
   if (!form) return;
+  form.noValidate = true;
   const intents = $$<HTMLInputElement>('[data-intent-input]', form);
   const demoOnly = $('[data-demo-only]', form);
   const submit = $<HTMLButtonElement>('[data-sales-submit]', form);
