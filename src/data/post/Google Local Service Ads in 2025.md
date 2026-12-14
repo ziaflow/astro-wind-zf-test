@@ -37,6 +37,12 @@ Google’s [lead and billing guide](https://support.google.com/localservices/ans
 
 **Illustrative example, not a client result or a cost estimate:** A Phoenix HVAC team records $600 in net ad charges, 20 unique inquiries, 12 qualified inquiries, and five booked jobs in one reporting period. That’s $30 per inquiry, $50 per qualified inquiry, and $120 per booked job. If missed calls account for several unbooked inquiries, fix the handoff first and measure again before adding budget. See the [Phoenix PPC budget example](https://ziaflow.com/services/ppc#process-heading) for a related comparison.
 
+## HVAC claim retained for editorial review
+
+**Unverified. Do not publish as a client result without supporting records.** The earlier draft included the following claim. The linked blueprint is not evidence that the result occurred.
+
+> **HVAC Company:** Grew lead volume 2.5x by expanding service zones and reducing response times below 5 minutes (see our [Phoenix Commercial HVAC Lead Intake Blueprint](/case-studies/phoenix-commercial-hvac-lead-intake)).
+
 ## What to check before you expand
 
 - The jobs and ZIP codes shown in your profile match what your crews can cover.
