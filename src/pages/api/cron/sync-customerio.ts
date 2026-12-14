@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { APIRoute } from 'astro';
 import { run as runCustomerIoSync } from '../../../../scripts/sync-customerio-metrics.mjs';
 
@@ -14,16 +15,16 @@ export const GET: APIRoute = async ({ request }) => {
     });
   }
 
+  const runId = randomUUID();
   try {
     const logs: string[] = [];
-    await runCustomerIoSync(process.env, fetch, (msg: string) => logs.push(msg));
+    await runCustomerIoSync(process.env, fetch, (msg: string) => logs.push(msg), runId);
     return new Response(JSON.stringify({ success: true, logs }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
     });
-  } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : 'Unknown error';
-    return new Response(JSON.stringify({ success: false, error: message }), {
+  } catch {
+    return new Response(JSON.stringify({ success: false, error: 'Customer.io metrics sync failed', run_id: runId }), {
       status: 500,
       headers: { 'Content-Type': 'application/json' },
     });

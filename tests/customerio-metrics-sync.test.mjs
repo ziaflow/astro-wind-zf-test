@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { run } from '../scripts/sync-customerio-metrics.mjs';
+import { GET } from '../src/pages/api/cron/sync-customerio.ts';
 
 const env = {
   SUPABASE_URL: 'https://ruhnueopjedaywiqhpgi.supabase.co',
@@ -29,7 +30,8 @@ const dailyReport = () => ({
   },
 });
 
-test('maps Customer.io series to metrics_customerio_daily with on_conflict merge', async () => {
+test('maps Customer.io series to metrics_customerio_daily with on_conflict merge', async (t) => {
+  const failureLog = t.mock.method(console, 'error', () => {});
   const writes = [];
   const fetcher = async (url, options) => {
     if (url.includes('customer.io')) {
@@ -60,17 +62,20 @@ test('maps Customer.io series to metrics_customerio_daily with on_conflict merge
     { ...campaign, date: '2026-11-01', sent: 10, delivered: 9, opened: 5, clicked: 2, unsubscribed: 0, spammed: 1 },
     { ...campaign, date: '2026-11-02', sent: 8, delivered: 7, opened: 4, clicked: 1, unsubscribed: 1, spammed: 0 },
   ]);
-  assert.match(logs[0], /"status":"success"/);
+  assert.deepEqual(logs.map(JSON.parse), [{ source: 'customerio', status: 'success', rows_written: 2 }]);
+  assert.equal(failureLog.mock.callCount(), 0);
 });
 
-test('missing credentials reject before network call', async () => {
+test('missing credentials reject before network call', async (t) => {
+  t.mock.method(console, 'error', () => {});
   const fetcher = () => assert.fail('should not reach network');
   await assert.rejects(run({}, fetcher), /Missing/);
   await assert.rejects(run({ ...env, SUPABASE_URL: 'https://evil.supabase.co' }, fetcher), /Unexpected/);
   await assert.rejects(run({ ...env, CUSTOMERIO_CAMPAIGN_ID: 'invalid' }, fetcher), /Invalid numeric/);
 });
 
-test('negative counts or invalid dates reject cleanly', async () => {
+test('negative counts or invalid dates reject cleanly', async (t) => {
+  t.mock.method(console, 'error', () => {});
   const fetcher = async (url) => {
     if (url.includes('customer.io')) {
       const report = dailyReport();
@@ -86,7 +91,8 @@ test('negative counts or invalid dates reject cleanly', async () => {
   );
 });
 
-test('rejects inconsistent reporting windows and incomplete daily buckets before upsert', async () => {
+test('rejects inconsistent reporting windows and incomplete daily buckets before upsert', async (t) => {
+  t.mock.method(console, 'error', () => {});
   for (const mutate of [
     (report) => {
       report.start = '2026-10-31 00:00:00 +0000 UTC';
@@ -116,5 +122,79 @@ test('rejects inconsistent reporting windows and incomplete daily buckets before
       }),
       /Customer\.io metrics:/
     );
+  }
+});
+
+const privateData = 'synthetic private response body and credential';
+const failureCases = [
+  { name: 'invalid configuration', stage: 'configuration', responses: [] },
+  {
+    name: 'provider transport error',
+    stage: 'provider_request',
+    responses: [
+      () => {
+        throw new Error(privateData);
+      },
+    ],
+  },
+  {
+    name: 'provider HTTP error',
+    stage: 'provider_request',
+    responses: [() => new Response(privateData, { status: 403 })],
+  },
+  {
+    name: 'invalid provider JSON',
+    stage: 'response_validation',
+    responses: [() => new Response(privateData)],
+  },
+  {
+    name: 'invalid provider schema',
+    stage: 'response_validation',
+    responses: [() => json({ metric: privateData })],
+  },
+  {
+    name: 'Supabase HTTP error',
+    stage: 'supabase_persistence',
+    responses: [() => json(dailyReport()), () => new Response(privateData, { status: 400 })],
+  },
+];
+
+test('cron logs only the failure stage and the run ID returned to the caller', async (t) => {
+  const runIds = new Set();
+  for (const { name, stage, responses } of failureCases) {
+    await t.test(name, async (t) => {
+      t.mock.property(process, 'env', {
+        ...env,
+        CRON_SECRET: 'test-secret',
+        SUPABASE_SERVICE_ROLE_KEY: stage === 'configuration' ? '' : env.SUPABASE_SERVICE_ROLE_KEY,
+      });
+      let calls = 0;
+      t.mock.method(globalThis, 'fetch', async () => {
+        const respond = responses[calls++];
+        assert.ok(respond, 'unexpected request');
+        return respond();
+      });
+      const failureLog = t.mock.method(console, 'error', () => {});
+      const request = new Request('https://example.test/api/cron/sync-customerio', {
+        headers: { authorization: 'Bearer test-secret' },
+      });
+
+      const response = await GET({ request });
+      assert.equal(response.status, 500);
+      assert.equal(calls, responses.length);
+      const { run_id: runId } = await response.clone().json();
+      assert.match(runId, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+      assert.equal(runIds.has(runId), false);
+      runIds.add(runId);
+      assert.deepEqual(await response.json(), {
+        success: false,
+        error: 'Customer.io metrics sync failed',
+        run_id: runId,
+      });
+      assert.deepEqual(
+        failureLog.mock.calls.map(({ arguments: args }) => args),
+        [[JSON.stringify({ source: 'customerio', status: 'failure', stage, run_id: runId })]]
+      );
+    });
   }
 });
