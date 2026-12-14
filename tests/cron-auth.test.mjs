@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import test from 'node:test';
@@ -16,7 +17,7 @@ for (const name of ['sync-google-metrics', 'sync-customerio']) {
     runInNewContext(compiled, {
       module,
       exports: module.exports,
-      require: () => ({ run: async () => calls++ }),
+      require: (specifier) => (specifier === 'node:crypto' ? { randomUUID } : { run: async () => calls++ }),
       process: { env },
       Response,
       fetch: () => assert.fail('unexpected network request'),

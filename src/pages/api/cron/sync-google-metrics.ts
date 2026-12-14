@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { APIRoute } from 'astro';
 import { run as runGoogleMetricsSync } from '../../../../scripts/sync-google-metrics.mjs';
 
@@ -23,16 +24,16 @@ export const GET: APIRoute = async ({ request, url }) => {
     ...(endDate ? { SYNC_END_DATE: endDate } : {}),
   };
 
+  const runId = randomUUID();
   try {
     const logs: string[] = [];
-    await runGoogleMetricsSync(env, fetch, (msg: string) => logs.push(msg));
+    await runGoogleMetricsSync(env, fetch, (msg: string) => logs.push(msg), runId);
     return new Response(JSON.stringify({ success: true, logs }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
     });
-  } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : 'Unknown error';
-    return new Response(JSON.stringify({ success: false, error: message }), {
+  } catch {
+    return new Response(JSON.stringify({ success: false, error: 'Google metrics sync failed', run_id: runId }), {
       status: 500,
       headers: { 'Content-Type': 'application/json' },
     });
