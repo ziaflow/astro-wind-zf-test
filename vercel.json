@@ -1,4 +1,9 @@
 {
+  "git": {
+    "deploymentEnabled": {
+      "internal-ci-*": false
+    }
+  },
   "cleanUrls": true,
   "trailingSlash": false,
   "crons": [
