@@ -11,7 +11,7 @@ export function synthetic() {
     site: 'https://example.invalid', owner: 'synthetic-owner',
     now: () => 1000,
     research: () => [{ id: 'sample', url: 'https://example.invalid/notes', evidence: 'Synthetic preview and walkthrough for testing only.' }],
-    analyze: () => ({ query: 'synthetic intake', impressions: 1, period: 'fixture' }),
+    analyze: () => ({ query: 'Phoenix service website callback workflow (synthetic)', impressions: 1, period: 'fixture' }),
     write: () => ({ title: 'Intake guide', slug: 'intake-guide', summary: 'A sample workflow.', body: 'Review the intake request.', byline: 'Fixture author' }),
     edit: ({ prior, notes }) => ({ ...prior, body: prior.body + '\n' + notes }),
     review: ({ revision, policy }) => ({
@@ -48,17 +48,17 @@ export function synthetic() {
   }
   return { api, replyFor, drafts, live, outbox };
 }
-export function demo() {
+export async function demo() {
   const mock = synthetic();
   const flow = coordinator(':memory:', mock.api);
   try {
     const id = 'demo';
-    flow.start(id); flow.send(id);
-    flow.reply(id, mock.replyFor(flow.get(id), 'Edit: Include the callback step.'));
-    flow.send(id);
-    flow.reply(id, mock.replyFor(flow.get(id), 'Publish'));
-    flow.publish(id);
+    await flow.start(id); await flow.send(id);
+    await flow.reply(id, mock.replyFor(flow.get(id), 'Edit: Include the callback step.'));
+    await flow.send(id);
+    await flow.reply(id, mock.replyFor(flow.get(id), 'Publish'));
+    await flow.publish(id);
     return { status: flow.get(id).status, reviews: flow.get(id).history.length, syntheticCopies: mock.outbox.length, simulatedReleases: mock.live.size };
   } finally { flow.close(); }
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) console.log(JSON.stringify(demo()));
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) console.log(JSON.stringify(await demo()));

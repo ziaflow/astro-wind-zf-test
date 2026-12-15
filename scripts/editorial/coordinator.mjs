@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
+import { sanityPostPath } from '../../src/lib/sanity-post-path.mjs';
 
 const policy = JSON.parse(readFileSync(new URL('./policy.json', import.meta.url)));
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -34,16 +35,16 @@ export function coordinator(file, adapters) {
       throw error;
     }
   }
-  function review(s, notes) {
+  async function review(s, notes) {
     for (let round = 1; round <= policy.maxRounds; round++) {
       const input = structuredClone({ sources: s.sources, search: s.search, prior: s.article, notes });
-      const article = s.article ? adapters.edit(input) : adapters.write(input);
+      const article = s.article ? await adapters.edit(input) : await adapters.write(input);
       fields(article, 'title slug summary body byline');
       Object.values(article).forEach(string);
       assert(/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(article.slug));
       s.article = structuredClone(article);
       s.revision = digest([s.id, s.history.length, s.article, s.sources, s.search, policy]);
-      const report = adapters.review(structuredClone({ article, revision: s.revision, sources: s.sources, search: s.search, policy }));
+      const report = await adapters.review(structuredClone({ article, revision: s.revision, sources: s.sources, search: s.search, policy }));
       fields(report, 'revision checks');
       assert.equal(report.revision, s.revision);
       fields(report.checks, Object.keys(policy.checks).join(' '));
@@ -78,39 +79,39 @@ export function coordinator(file, adapters) {
   }
   return {
     get, close: () => db.close(),
-    start(id) {
+    async start(id) {
       string(id);
-      const sources = adapters.research();
+      const sources = await adapters.research();
       assert(Array.isArray(sources) && sources.length && sources.length <= 100);
       for (const source of sources) {
         fields(source, 'id url evidence'); string(source.id); publicUrl(source.url); string(source.evidence);
       }
       assert.equal(new Set(sources.map(source => source.id)).size, sources.length);
-      const search = adapters.analyze();
+      const search = await adapters.analyze();
       fields(search, 'query impressions period');
       string(search.query); string(search.period); assert(Number.isSafeInteger(search.impressions) && search.impressions >= 0);
       const s = { id, sources, search, history: [], article: null };
-      review(s);
+      await review(s);
       db.prepare('INSERT INTO cycles VALUES (?,?)').run(id, JSON.stringify(s));
       return get(id);
     },
-    send(id) {
+    async send(id) {
       const s = reserve(id, 'ready', 'delivery_pending');
-      const staged = adapters.stageDraft(structuredClone({ id, article: s.article, revision: s.revision }));
+      const staged = await adapters.stageDraft(structuredClone({ id, article: s.article, revision: s.revision }));
       fields(staged, 'draftId cmsRevision article');
       assert.equal(staged.draftId, 'drafts.' + id); string(staged.cmsRevision);
       assert.deepEqual(staged.article, s.article);
       s.cmsRevision = staged.cmsRevision;
-      const receipt = adapters.sendCopy(structuredClone({ article: s.article, revision: s.revision, owner: adapters.owner }));
+      const receipt = await adapters.sendCopy(structuredClone({ article: s.article, revision: s.revision, owner: adapters.owner }));
       fields(receipt, 'thread message'); Object.values(receipt).forEach(string);
       s.delivery = { ...receipt, owner: adapters.owner, sent: adapters.now(), expires: adapters.now() + 86400000 };
       s.status = 'awaiting_owner'; save(s);
     },
-    reply(id, raw) {
+    async reply(id, raw) {
       // Only a trusted transport adapter can derive this envelope.
-      const r = adapters.verifyReply(raw);
+      const r = await adapters.verifyReply(raw);
       fields(r, 'owner thread parent message revision forwarded body received');
-      return atomic(() => {
+      const state = atomic(() => {
         const s = get(id);
         assert.equal(s.status, 'awaiting_owner');
         const d = s.delivery;
@@ -125,19 +126,29 @@ export function coordinator(file, adapters) {
         } else {
           assert(/^Edit: [\s\S]+$/.test(r.body)); string(r.body.slice(6));
           delete s.delivery;
-          review(s, r.body.slice(6));
+          s.status = 'edit_pending';
+          s.editNotes = r.body.slice(6);
         }
-        save(s); return s.status;
+        save(s); return s;
       });
+      if (state.status === 'edit_pending') {
+        await review(state, state.editNotes);
+        delete state.editNotes;
+        save(state);
+      }
+      return state.status;
     },
-    publish(id) {
+    async publish(id) {
       const s = reserve(id, 'approved', 'release_pending');
       assert.equal(s.approval.revision, s.revision);
       const expected = { id, cmsRevision: s.cmsRevision, revision: s.revision, article: s.article };
-      const released = adapters.releaseExact(structuredClone(expected));
+      const origin = new URL(adapters.site);
+      assert.equal(origin.protocol, 'https:');
+      assert.equal(origin.href, origin.origin + '/');
+      const canonical = new URL(sanityPostPath(s.article.slug), origin).href;
+      const released = await adapters.releaseExact(structuredClone(expected));
       assert.deepEqual(released, expected);
-      const canonical = new URL('/posts/' + s.article.slug, adapters.site).href;
-      assert.deepEqual(adapters.readLive(canonical), { canonical, status: 200, revision: s.revision, article: s.article });
+      assert.deepEqual(await adapters.readLive(canonical), { canonical, status: 200, revision: s.revision, article: s.article });
       s.status = 'published'; save(s);
     }
   };

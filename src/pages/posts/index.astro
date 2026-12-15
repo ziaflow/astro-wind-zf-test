@@ -1,4 +1,5 @@
 ---
+import { sanityPostPath } from "../../lib/sanity-post-path.mjs";
 import Layout from '~/layouts/PageLayout.astro';
 import { sanityClient } from 'sanity:client';
 import type { SanityDocument } from '@sanity/client';
@@ -38,7 +39,7 @@ const metadata = {
     <div class="grid gap-8 md:grid-cols-2 lg:grid-cols-3">
       {
         posts.map((post) => (
-          <a href={`/posts/${post.slug.current}`} class="block group">
+          <a href={sanityPostPath(post.slug.current)} class="block group">
             <article class="rounded-2xl border border-line bg-ink-2 p-6 transition hover:border-signal">
               <h2 class="font-display text-xl font-bold text-bone mb-2 group-hover:text-signal transition-colors">
                 {post.title}
