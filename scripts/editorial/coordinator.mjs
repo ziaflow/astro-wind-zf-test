@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { sanityPostPath } from '../../src/lib/sanity-post-path.mjs';
 
 const policy = JSON.parse(readFileSync(new URL('./policy.json', import.meta.url)));
-const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const digest = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 function fields(value, names) {
   assert(value && Object.getPrototypeOf(value) === Object.prototype);
   assert.deepEqual(Object.keys(value).sort(), names.split(' ').sort());
@@ -22,8 +22,8 @@ export function coordinator(file, adapters) {
   const db = new DatabaseSync(file);
   db.exec('CREATE TABLE IF NOT EXISTS cycles (id TEXT PRIMARY KEY, state TEXT NOT NULL)');
   db.exec('CREATE TABLE IF NOT EXISTS replies (id TEXT PRIMARY KEY)');
-  const get = id => JSON.parse(db.prepare('SELECT state FROM cycles WHERE id=?').get(id).state);
-  const save = s => db.prepare('UPDATE cycles SET state=? WHERE id=?').run(JSON.stringify(s), s.id);
+  const get = (id) => JSON.parse(db.prepare('SELECT state FROM cycles WHERE id=?').get(id).state);
+  const save = (s) => db.prepare('UPDATE cycles SET state=? WHERE id=?').run(JSON.stringify(s), s.id);
   function atomic(fn) {
     db.exec('BEGIN IMMEDIATE');
     try {
@@ -44,21 +44,35 @@ export function coordinator(file, adapters) {
       assert(/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(article.slug));
       s.article = structuredClone(article);
       s.revision = digest([s.id, s.history.length, s.article, s.sources, s.search, policy]);
-      const report = await adapters.review(structuredClone({ article, revision: s.revision, sources: s.sources, search: s.search, policy }));
+      const report = await adapters.review(
+        structuredClone({ article, revision: s.revision, sources: s.sources, search: s.search, policy })
+      );
       fields(report, 'revision checks');
       assert.equal(report.revision, s.revision);
       fields(report.checks, Object.keys(policy.checks).join(' '));
       for (const item of Object.values(report.checks)) {
         fields(item, 'decision source reason');
         assert(policy.decisions.includes(item.decision));
-        assert(s.sources.some(source => source.id === item.source));
+        assert(s.sources.some((source) => source.id === item.source));
         string(item.reason);
       }
       const findings = Object.values(report.checks);
-      const decision = policy.decisions.find(d => findings.some(f => f.decision === d));
-      s.history.push({ round, revision: s.revision, policy: policy.version, decision, checks: structuredClone(report.checks) });
-      if (decision === 'pass') { s.status = 'ready'; return; }
-      notes = findings.filter(f => f.decision !== 'pass').map(f => f.reason).join('\n');
+      const decision = policy.decisions.find((d) => findings.some((f) => f.decision === d));
+      s.history.push({
+        round,
+        revision: s.revision,
+        policy: policy.version,
+        decision,
+        checks: structuredClone(report.checks),
+      });
+      if (decision === 'pass') {
+        s.status = 'ready';
+        return;
+      }
+      notes = findings
+        .filter((f) => f.decision !== 'pass')
+        .map((f) => f.reason)
+        .join('\n');
       if (decision !== 'revise' || round === policy.maxRounds) {
         s.status = decision === 'revise' ? 'needs_information' : decision;
         s.questions = notes;
@@ -78,18 +92,24 @@ export function coordinator(file, adapters) {
     });
   }
   return {
-    get, close: () => db.close(),
+    get,
+    close: () => db.close(),
     async start(id) {
       string(id);
       const sources = await adapters.research();
       assert(Array.isArray(sources) && sources.length && sources.length <= 100);
       for (const source of sources) {
-        fields(source, 'id url evidence'); string(source.id); publicUrl(source.url); string(source.evidence);
+        fields(source, 'id url evidence');
+        string(source.id);
+        publicUrl(source.url);
+        string(source.evidence);
       }
-      assert.equal(new Set(sources.map(source => source.id)).size, sources.length);
+      assert.equal(new Set(sources.map((source) => source.id)).size, sources.length);
       const search = await adapters.analyze();
       fields(search, 'query impressions period');
-      string(search.query); string(search.period); assert(Number.isSafeInteger(search.impressions) && search.impressions >= 0);
+      string(search.query);
+      string(search.period);
+      assert(Number.isSafeInteger(search.impressions) && search.impressions >= 0);
       const s = { id, sources, search, history: [], article: null };
       await review(s);
       db.prepare('INSERT INTO cycles VALUES (?,?)').run(id, JSON.stringify(s));
@@ -99,13 +119,18 @@ export function coordinator(file, adapters) {
       const s = reserve(id, 'ready', 'delivery_pending');
       const staged = await adapters.stageDraft(structuredClone({ id, article: s.article, revision: s.revision }));
       fields(staged, 'draftId cmsRevision article');
-      assert.equal(staged.draftId, 'drafts.' + id); string(staged.cmsRevision);
+      assert.equal(staged.draftId, 'drafts.' + id);
+      string(staged.cmsRevision);
       assert.deepEqual(staged.article, s.article);
       s.cmsRevision = staged.cmsRevision;
-      const receipt = await adapters.sendCopy(structuredClone({ article: s.article, revision: s.revision, owner: adapters.owner }));
-      fields(receipt, 'thread message'); Object.values(receipt).forEach(string);
+      const receipt = await adapters.sendCopy(
+        structuredClone({ article: s.article, revision: s.revision, owner: adapters.owner })
+      );
+      fields(receipt, 'thread message');
+      Object.values(receipt).forEach(string);
       s.delivery = { ...receipt, owner: adapters.owner, sent: adapters.now(), expires: adapters.now() + 86400000 };
-      s.status = 'awaiting_owner'; save(s);
+      s.status = 'awaiting_owner';
+      save(s);
     },
     async reply(id, raw) {
       // Only a trusted transport adapter can derive this envelope.
@@ -117,19 +142,23 @@ export function coordinator(file, adapters) {
         const d = s.delivery;
         assert(r.owner === d.owner && r.owner === adapters.owner && r.forwarded === false);
         assert(r.thread === d.thread && r.parent === d.message && r.revision === s.revision);
-        string(r.message); string(r.body);
+        string(r.message);
+        string(r.body);
         const now = adapters.now();
         assert(Number.isSafeInteger(r.received) && r.received >= d.sent && r.received <= now && now < d.expires);
         db.prepare('INSERT INTO replies VALUES (?)').run(r.message);
         if (r.body === 'Publish') {
-          s.status = 'approved'; s.approval = { ...d, reply: r.message, revision: s.revision };
+          s.status = 'approved';
+          s.approval = { ...d, reply: r.message, revision: s.revision };
         } else {
-          assert(/^Edit: [\s\S]+$/.test(r.body)); string(r.body.slice(6));
+          assert(/^Edit: [\s\S]+$/.test(r.body));
+          string(r.body.slice(6));
           delete s.delivery;
           s.status = 'edit_pending';
           s.editNotes = r.body.slice(6);
         }
-        save(s); return s;
+        save(s);
+        return s;
       });
       if (state.status === 'edit_pending') {
         await review(state, state.editNotes);
@@ -148,8 +177,14 @@ export function coordinator(file, adapters) {
       const canonical = new URL(sanityPostPath(s.article.slug), origin).href;
       const released = await adapters.releaseExact(structuredClone(expected));
       assert.deepEqual(released, expected);
-      assert.deepEqual(await adapters.readLive(canonical), { canonical, status: 200, revision: s.revision, article: s.article });
-      s.status = 'published'; save(s);
-    }
+      assert.deepEqual(await adapters.readLive(canonical), {
+        canonical,
+        status: 200,
+        revision: s.revision,
+        article: s.article,
+      });
+      s.status = 'published';
+      save(s);
+    },
   };
 }

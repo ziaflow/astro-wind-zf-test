@@ -6,18 +6,19 @@ import { preflight } from '../scripts/editorial/preflight.mjs';
 
 const script = fileURLToPath(new URL('../scripts/editorial/preflight.mjs', import.meta.url));
 const candidate = { slug: 'sample', title: 'Sample article' };
-const receipt = posts => ({ version: 1, candidate, posts });
+const receipt = (posts) => ({ version: 1, candidate, posts });
 test('default command routes both existing versions to one update', () => {
   const run = spawnSync(process.execPath, [script], { encoding: 'utf8' });
   assert.equal(run.status, 0);
   const report = JSON.parse(run.stdout);
-  assert.equal(report.input, 'synthetic'); assert.equal(report.decision, 'update_existing');
+  assert.equal(report.input, 'synthetic');
+  assert.equal(report.decision, 'update_existing');
   assert.deepEqual(report.versions, ['draft', 'published']);
   assert.match(report.path, /^\/posts\/marketing-automation-for-phoenix-smbs-/);
 });
 test('explicit receipt identifies matching title under another slug', () => {
   const run = spawnSync(process.execPath, [script, '--receipt-stdin'], {
-    input: JSON.stringify(receipt([{ slug: 'prior', title: ' SAMPLE article ', version: 'draft' }]))
+    input: JSON.stringify(receipt([{ slug: 'prior', title: ' SAMPLE article ', version: 'draft' }])),
   });
   assert.equal(run.status, 0);
   assert.equal(JSON.parse(run.stdout).path, '/posts/prior');
@@ -29,7 +30,10 @@ test('missing or conflicting matches require information', () => {
 });
 test('invalid receipt fails closed without echoing input', () => {
   const run = spawnSync(process.execPath, [script, '--receipt-stdin'], {
-    input: JSON.stringify({ ...receipt([]), token: 'private-fixture' }), encoding: 'utf8'
+    input: JSON.stringify({ ...receipt([]), token: 'private-fixture' }),
+    encoding: 'utf8',
   });
-  assert.equal(run.status, 1); assert.equal(run.stdout, ''); assert.ok(!run.stderr.includes('private-fixture'));
+  assert.equal(run.status, 1);
+  assert.equal(run.stdout, '');
+  assert.ok(!run.stderr.includes('private-fixture'));
 });
