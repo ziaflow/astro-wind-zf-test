@@ -134,3 +134,37 @@ test('async editor leaves durable reservation and releases database lock', async
   await flow.reply('first', replyFor(flow.get('first'), 'Edit: Include callback.'));
   assert.equal(flow.get('first').status, 'ready');
 });
+test('bare Edit closes approval until verified notes, review and a fresh copy', async (t) => {
+  const { flow, replyFor, outbox, api } = setup(t);
+  await flow.start('x');
+  await flow.send('x');
+  const old = flow.get('x');
+  assert.equal(outbox[0].expires, old.delivery.expires);
+  const edit = replyFor(old, 'Edit');
+  assert.equal(await flow.reply('x', edit), 'awaiting_notes');
+  const waiting = flow.get('x');
+  await assert.rejects(() => flow.publish('x'));
+  await assert.rejects(() => flow.reply('x', edit));
+  for (const handle of [
+    replyFor(old, 'Publish'),
+    replyFor(waiting, 'Publish'),
+    replyFor(old, 'Notes: fix'),
+    replyFor(waiting, 'Notes: fix', { owner: 'other' }),
+    replyFor(waiting, 'maybe'),
+  ]) {
+    await assert.rejects(() => flow.reply('x', handle));
+  }
+  const notes = replyFor(waiting, 'Notes: explain the callback');
+  const clock = api.now;
+  api.now = () => old.delivery.expires;
+  await assert.rejects(() => flow.reply('x', notes));
+  api.now = clock;
+  assert.equal(await flow.reply('x', notes), 'ready');
+  await flow.send('x');
+  const fresh = flow.get('x');
+  assert.notEqual(fresh.revision, old.revision);
+  assert.equal(fresh.history.length, 2);
+  await assert.rejects(() => flow.reply('x', replyFor(old, 'Publish')));
+  await flow.reply('x', replyFor(fresh, 'Publish'));
+  await flow.publish('x');
+});

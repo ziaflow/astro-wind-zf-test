@@ -123,12 +123,14 @@ export function coordinator(file, adapters) {
       string(staged.cmsRevision);
       assert.deepEqual(staged.article, s.article);
       s.cmsRevision = staged.cmsRevision;
+      const sent = adapters.now();
+      const expires = sent + 86400000;
       const receipt = await adapters.sendCopy(
-        structuredClone({ article: s.article, revision: s.revision, owner: adapters.owner })
+        structuredClone({ article: s.article, revision: s.revision, owner: adapters.owner, expires })
       );
       fields(receipt, 'thread message');
       Object.values(receipt).forEach(string);
-      s.delivery = { ...receipt, owner: adapters.owner, sent: adapters.now(), expires: adapters.now() + 86400000 };
+      s.delivery = { ...receipt, owner: adapters.owner, sent, expires };
       s.status = 'awaiting_owner';
       save(s);
     },
@@ -138,7 +140,8 @@ export function coordinator(file, adapters) {
       fields(r, 'owner thread parent message revision forwarded body received');
       const state = atomic(() => {
         const s = get(id);
-        assert.equal(s.status, 'awaiting_owner');
+        const waitingForNotes = s.status === 'awaiting_notes';
+        assert(waitingForNotes || s.status === 'awaiting_owner');
         const d = s.delivery;
         assert(r.owner === d.owner && r.owner === adapters.owner && r.forwarded === false);
         assert(r.thread === d.thread && r.parent === d.message && r.revision === s.revision);
@@ -147,15 +150,19 @@ export function coordinator(file, adapters) {
         const now = adapters.now();
         assert(Number.isSafeInteger(r.received) && r.received >= d.sent && r.received <= now && now < d.expires);
         db.prepare('INSERT INTO replies VALUES (?)').run(r.message);
-        if (r.body === 'Publish') {
+        if (!waitingForNotes && r.body === 'Edit') {
+          s.status = 'awaiting_notes';
+          s.delivery = { ...d, message: r.message, sent: r.received };
+        } else if (!waitingForNotes && r.body === 'Publish') {
           s.status = 'approved';
           s.approval = { ...d, reply: r.message, revision: s.revision };
         } else {
-          assert(/^Edit: [\s\S]+$/.test(r.body));
-          string(r.body.slice(6));
+          assert(r.body.startsWith(waitingForNotes ? 'Notes: ' : 'Edit: '));
+          const notes = r.body.slice(waitingForNotes ? 7 : 6);
+          string(notes);
           delete s.delivery;
           s.status = 'edit_pending';
-          s.editNotes = r.body.slice(6);
+          s.editNotes = notes;
         }
         save(s);
         return s;
