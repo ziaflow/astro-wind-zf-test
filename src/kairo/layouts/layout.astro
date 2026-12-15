@@ -7,6 +7,7 @@ import MobileActionBar from '@/components/shared/layout/mobile-action-bar.astro'
 import Navbar from '@/components/shared/layout/navbar.astro';
 import Transition from '@/components/shared/layout/transition.astro';
 import ViewChip from '@/components/shared/layout/view-chip.astro';
+import Favicons from '~/components/Favicons.astro';
 import AIFloatingMenu from '~/components/common/AIFloatingMenu.astro';
 import Analytics from '~/components/common/Analytics.astro';
 import AnalyticsBody from '~/components/common/AnalyticsBody.astro';
@@ -35,13 +36,7 @@ interface Props {
   hidePreFooterLeadForm?: boolean;
 }
 
-const {
-  title: rawTitle,
-  description: rawDesc,
-  image: rawImage,
-  preloader = false,
-  metadata,
-} = Astro.props;
+const { title: rawTitle, description: rawDesc, image: rawImage, preloader = false, metadata } = Astro.props;
 
 const title = rawTitle ?? metadata?.title ?? DEFAULT_TITLE;
 const description = rawDesc ?? metadata?.description ?? DEFAULT_DESCRIPTION;
@@ -77,7 +72,7 @@ const openGraph = {
     />
     <SiteVerification />
     <meta name="theme-color" content="#1A1A1A" />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <Favicons />
     <meta name="generator" content={Astro.generator} />
     <style is:inline set:html={accentVars}></style>
     <link rel="preconnect" href="https://api.fontshare.com" crossorigin />
@@ -101,10 +96,7 @@ const openGraph = {
         href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@500,700,800&f[]=general-sans@400,500,600&display=swap"
         rel="stylesheet"
       />
-      <link
-        href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap"
-        rel="stylesheet"
-      />
+      <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
     </noscript>
     <style is:inline>
       :root {
@@ -121,7 +113,9 @@ const openGraph = {
         try {
           if (sessionStorage.getItem('kairo:transition')) root.classList.add('is-arriving');
           else if (root.hasAttribute('data-preloader')) root.classList.add('is-loading');
-        } catch { /* ignore */ }
+        } catch {
+          /* ignore */
+        }
       })();
     </script>
     <style is:inline>
@@ -177,7 +171,8 @@ const openGraph = {
     <AnalyticsBody />
     <a
       href="#main"
-      class="fixed top-3 left-3 z-[110] -translate-y-24 rounded-full bg-bone px-4 py-2 text-sm text-ink focus:translate-y-0">
+      class="fixed top-3 left-3 z-[110] -translate-y-24 rounded-full bg-bone px-4 py-2 text-sm text-ink focus:translate-y-0"
+    >
       Skip to content
     </a>
     {preloader && <Loader />}
