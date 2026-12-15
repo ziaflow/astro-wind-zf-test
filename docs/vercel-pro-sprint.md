@@ -13,3 +13,5 @@ Scope is the `astro-wind-zf-test` project serving `ziaflow.com`. Findings are fr
 | AI infrastructure | The repository already has an OpenAI client for editorial generation. The connected Vercel project reported no AI Gateway usage rows over seven days and no project-specific Gateway budget. For an approved pilot, select one workload, set the project budget, use server-side Vercel OIDC where supported, and measure cost, latency and errors on synthetic prompts before routing live traffic. |
 
 Production alerts, firewall enforcement, paid services, budget changes and release actions require owner approval. Use the existing GitHub and Vercel integrations for checkout, checks and preview verification.
+
+The visible GitHub rulesets cover deletion, force pushes and Copilot review. Verify required status-check enforcement before production approval. Automated post-build IndexNow submissions are restricted to Vercel production builds. The existing scheduled IndexNow HTTP 403 requires a separate ownership check of the live key file and configured provider key.

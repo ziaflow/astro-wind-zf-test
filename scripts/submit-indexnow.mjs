@@ -2,24 +2,27 @@ import fs from 'fs';
 import path from 'path';
 import dotenv from 'dotenv';
 
-// Load .env and .env.local if present
-if (fs.existsSync('.env')) dotenv.config({ path: '.env' });
-if (fs.existsSync('.env.local')) dotenv.config({ path: '.env.local', override: true });
-
 /**
- * Script to submit URLs to IndexNow (Bing, Yandex, etc.)
- * This runs after the build process completes or as part of daily sync.
+ * Submit sitemap URLs to IndexNow on a production Vercel build or an explicit invocation.
  */
 
 const SITE_URL = 'https://ziaflow.com';
-const API_KEY = process.env.INDEXNOW_KEY;
 const DIST_DIR = 'dist';
 
 async function submitToIndexNow() {
+  if (process.argv.includes('--production-build') && process.env.VERCEL_ENV !== 'production') {
+    console.log('Skipping automatic IndexNow submission outside Vercel production.');
+    return;
+  }
+
+  if (fs.existsSync('.env')) dotenv.config({ path: '.env' });
+  if (fs.existsSync('.env.local')) dotenv.config({ path: '.env.local', override: true });
+  const apiKey = process.env.INDEXNOW_KEY;
+
   try {
     console.log('🚀 Starting IndexNow submission...');
 
-    if (!API_KEY) {
+    if (!apiKey) {
       console.warn('⚠️ INDEXNOW_KEY environment variable is not set. Skipping IndexNow submission.');
       return;
     }
@@ -56,8 +59,8 @@ async function submitToIndexNow() {
     // 2. Prepare payload
     const payload = {
       host: new URL(SITE_URL).host,
-      key: API_KEY,
-      keyLocation: `${SITE_URL}/${API_KEY}.txt`,
+      key: apiKey,
+      keyLocation: `${SITE_URL}/${apiKey}.txt`,
       urlList: uniqueUrls,
     };
 
@@ -73,13 +76,11 @@ async function submitToIndexNow() {
     if (response.ok) {
       console.log('✅ IndexNow submission successful!');
     } else {
-      const errorText = await response.text();
-      console.error(`❌ IndexNow submission failed with status ${response.status}: ${response.statusText}`);
-      console.error('Response:', errorText);
+      console.error(`❌ IndexNow submission failed with HTTP ${response.status}.`);
       // We don't exit with 1 here to avoid breaking the build if the IndexNow API is down
     }
-  } catch (error) {
-    console.error('❌ Error during IndexNow submission:', error);
+  } catch {
+    console.error('❌ Error during IndexNow submission.');
   }
 }
 
