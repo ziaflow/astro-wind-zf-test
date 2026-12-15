@@ -66,6 +66,31 @@ test('no-JavaScript fallback cannot bypass host and QA exclusions', () => {
   assert.equal(body.includes('googletagmanager.com/ns.html'), false);
 });
 
+test('Vercel SDKs inherit QA exclusions and skip private routes', () => {
+  const component = readFileSync(new URL('../src/components/common/VercelTelemetry.astro', import.meta.url), 'utf8');
+  const [, setup] = component.match(/<script is:inline>([\s\S]*?)<\/script>/);
+  const event = { url: 'https://ziaflow.com/services/seo' };
+  for (const [hostname, search, pathname, expected] of [
+    ['preview.vercel.app', '', '/', null],
+    ['ziaflow.com', '?internal_qa=1', '/', null],
+    ['ziaflow.com', '', '/customers/example', null],
+    ['ziaflow.com', '', '/form-test', null],
+    ['ziaflow.com', '', '/services/seo', event],
+  ]) {
+    const window = run(hostname, search);
+    window.location.pathname = pathname;
+    vm.runInNewContext(setup, { window });
+    assert.equal(window.webAnalyticsBeforeSend(event), expected);
+    assert.equal(window.speedInsightsBeforeSend(event), expected);
+  }
+
+  for (const path of ['../src/layouts/Layout.astro', '../src/kairo/layouts/layout.astro']) {
+    const layout = readFileSync(new URL(path, import.meta.url), 'utf8');
+    assert.match(layout, /<Analytics \/>[\s\S]*<VercelTelemetry \/>/);
+    assert.equal(layout.match(/<VercelTelemetry \/>/g)?.length, 1);
+  }
+});
+
 for (const [host, search, expected] of [
   ['localhost', '?debug_analytics=1', 0],
   ['preview.vercel.app', '', 0],

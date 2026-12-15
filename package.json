@@ -13,7 +13,7 @@
     "sanity": "cd studio-gemini-blog && npm run dev",
     "sanity:app": "cd sanity-app-gemini-blog && npm run dev",
     "build": "astro build",
-    "postbuild": "npm run check:links && npm run indexnow",
+    "postbuild": "npm run check:links && npm run indexnow -- --production-build",
     "preview": "astro preview",
     "astro": "astro",
     "check": "npm run check:astro && npm run check:eslint && npm run check:prettier",

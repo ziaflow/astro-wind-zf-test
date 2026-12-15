@@ -9,6 +9,9 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -33,3 +36,8 @@ jobs:
           cache: 'npm'
       - run: npm ci
       - run: npm run check
+      - name: Check telemetry and cron regressions
+        run: >-
+          node --test tests/sync-all-metrics.test.mjs tests/operational-audit.test.mjs
+          tests/telemetry-freshness.test.mjs tests/cron-auth.test.mjs
+          tests/google-cron-diagnostics.test.mjs tests/customerio-metrics-sync.test.mjs
