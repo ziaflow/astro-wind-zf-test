@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "maxRounds": 3,
+  "checks": {
+    "intent": "Distinct reader need, relevant service and no competing existing article",
+    "experience": "Label examples and verify first-hand observations",
+    "expertise": "Identify the author and verify relevant qualifications",
+    "authority": "Trace material claims to appropriate original sources",
+    "trust": "Accurate claims, transparent methods, rights and privacy",
+    "originality": "Useful original analysis without scaled or manipulative content",
+    "metadata": "Descriptive unique title, slug and accurate summary",
+    "presentation": "Review headings, alt text, dates, links, byline and structured data",
+    "preview": "Validate schema and rendered preview against the intended canonical"
+  },
+  "decisions": ["block", "update_existing", "skip", "revise", "pass"],
+  "roles": {
+    "researcher": ["public_sources.read"],
+    "analyst": ["approved_search_data.read"],
+    "writer": [], "editor": [], "reviewer": [],
+    "approval": ["owner_mail.send_copy", "owner_mail.verify_reply"],
+    "publisher": ["cms.stage_draft", "cms.release_exact", "canonical.read"]
+  }
+}
