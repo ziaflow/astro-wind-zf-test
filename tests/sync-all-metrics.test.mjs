@@ -23,6 +23,13 @@ test('missing Google credentials reports a skipped import', async () => {
   }
 });
 
+test('delegated Google ingestion is explicit and does not require credentials', async () => {
+  assert.deepEqual(await syncGoogle({ delegated: true }), {
+    status: 'delegated',
+    details: 'Dedicated Google metrics workflow owns ingestion',
+  });
+});
+
 const bingEnv = {
   SUPABASE_URL: 'https://database.example.test',
   SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service-key',

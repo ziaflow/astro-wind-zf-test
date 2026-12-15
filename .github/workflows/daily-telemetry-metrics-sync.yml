@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   sync:
-    name: Sync IndexNow, Bing, GSC & GA4
+    name: Sync IndexNow, Bing & audit telemetry
     runs-on: ubuntu-latest
     timeout-minutes: 25
 
@@ -42,11 +42,9 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           INDEXNOW_KEY: ${{ secrets.INDEXNOW_KEY }}
           BING_WEBMASTER_API_KEY: ${{ secrets.BING_WEBMASTER_API_KEY }}
-          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_C }}
-          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
-          GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
           GA4_PROPERTY_ID: ${{ secrets.GA4_PROPERTY_ID }}
-        run: node scripts/sync-all-metrics.mjs
+        # The dedicated Google workflow owns ingestion; this job checks persisted freshness.
+        run: node scripts/sync-all-metrics.mjs --google-delegated
 
       - name: Validate Telemetry Freshness
         env:

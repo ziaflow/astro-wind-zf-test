@@ -3,10 +3,6 @@
   "trailingSlash": false,
   "crons": [
     {
-      "path": "/api/cron/sync-google-metrics",
-      "schedule": "30 3 * * *"
-    },
-    {
       "path": "/api/cron/sync-customerio",
       "schedule": "0 4 * * *"
     }

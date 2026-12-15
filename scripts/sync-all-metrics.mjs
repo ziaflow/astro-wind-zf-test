@@ -312,8 +312,13 @@ async function syncBingWebmaster(env = process.env, fetcher = fetch) {
   }
 }
 
-async function syncGoogle() {
+async function syncGoogle({ delegated = false } = {}) {
   console.log('\n--- 4. Google Search Console & GA4 Sync ---');
+  if (delegated) {
+    console.log('Google ingestion delegated to the dedicated scheduled workflow; checking persisted freshness.');
+    results.google = { status: 'delegated', details: 'Dedicated Google metrics workflow owns ingestion' };
+    return results.google;
+  }
   const hasGoogleCreds =
     process.env.GOOGLE_CLIENT_ID &&
     process.env.GOOGLE_CLIENT_SECRET &&
@@ -360,7 +365,7 @@ async function scanAndSyncErrorsAndIssues(fetcher = fetch, upstream = {}) {
   for (const name of ['indexnow', 'bing']) {
     if (upstream[name]?.status === 'failed') noteFailure(name, upstream[name].http_status);
   }
-  if (upstream.google && upstream.google.status !== 'success') noteFailure('google');
+  if (upstream.google && !['success', 'delegated'].includes(upstream.google.status)) noteFailure('google');
   if (upstream.freshness && upstream.freshness.status !== 'passed') noteFailure('freshness');
 
   // A. Check for Failed Lead Submissions (Intake & Delivery Drop-offs)
@@ -530,7 +535,7 @@ async function main() {
 
   await syncIndexNow();
   await syncBingWebmaster();
-  await syncGoogle();
+  await syncGoogle({ delegated: process.argv.includes('--google-delegated') });
   await checkFreshness();
   await scanAndSyncErrorsAndIssues(fetch, results);
 
@@ -538,7 +543,9 @@ async function main() {
   console.log('📊 Daily Sync Results Summary:');
   console.log(JSON.stringify(results, null, 2));
   console.log('========================================================\n');
-  if (results.google.status !== 'success' || results.errors_and_issues.status === 'failed') process.exitCode = 1;
+  if (!['success', 'delegated'].includes(results.google.status) || results.errors_and_issues.status === 'failed') {
+    process.exitCode = 1;
+  }
 }
 
 export { parseBingDate, parseUrlPath, scanAndSyncErrorsAndIssues, syncBingWebmaster, syncGoogle };
