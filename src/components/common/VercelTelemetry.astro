@@ -1,0 +1,18 @@
+---
+import SpeedInsights from '@vercel/speed-insights/astro';
+import VercelAnalytics from '@vercel/analytics/astro';
+---
+
+<script is:inline>
+  (() => {
+    const privatePath = /^\/(customers|form-test|sentry-test|preview|kairo-preview|staging|admin)(\/|$)/i;
+    const beforeSend = (event) => {
+      if (!window.__zfIsProdHost || privatePath.test(window.location.pathname)) return null;
+      return event;
+    };
+    window.webAnalyticsBeforeSend = beforeSend;
+    window.speedInsightsBeforeSend = beforeSend;
+  })();
+</script>
+<SpeedInsights />
+<VercelAnalytics />

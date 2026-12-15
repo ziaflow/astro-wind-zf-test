@@ -1,0 +1,15 @@
+# Vercel Pro release and telemetry checks
+
+Scope is the `astro-wind-zf-test` project serving `ziaflow.com`. Findings are from December 15, 2026 UTC.
+
+| Area | Verified baseline and release check |
+| --- | --- |
+| Observability | Vercel runtime logs and the existing Sentry SDKs cover server failures. Use the exact cron path, UTC time, deployment and request ID to match the structured event to persisted rows. Compare trace, profile and replay volumes after sampling changes. Verify that a representative application error still reaches Sentry. |
+| Deployment safety | GitHub already runs build, quality and routing checks and Vercel creates protected previews. The live project returned no rolling-release configuration. Before an approved release, verify the exact draft SHA, required checks and Vercel preview. Check redirects, form isolation and diagnostic 404s. Use the deployment ID and the scheduler state as rollback inputs. Rolling back past the Google ownership change can restore its old schedule. |
+| Analytics | Both site layouts already use Vercel Web Analytics and Speed Insights. The shared hooks apply the site's existing production-host and QA exclusions and drop events on private paths. Verify event delivery on a normal public visit and suppression in QA. Keep the existing GTM/GA4 conversion audit in [ZIA-30](https://linear.app/ziaflow/issue/ZIA-30). |
+| Performance | The existing build checks the web-vitals layout-shift compatibility fix. Use Speed Insights to compare p75 LCP, INP and CLS by route and device over equivalent production windows. Check the `/_astro` immutable cache headers before changing their policy. Field performance remains to be measured after approval and release. |
+| Security | Deployment protection uses Vercel authentication except on custom domains. Firewall is enabled, with the bot protection rule in log mode and no custom rules reported. The Sentry test page and endpoint return 404 outside local development. Review firewall log evidence before proposing an enforcement rule that could affect webhooks or leads. |
+| Cost | The retained team invoice slice shows Connect Triggers and Build CPU Minutes as the two largest usage charges by effective cost. These are team totals. Compare project usage where available and agree on an approved spend alert or cap before configuring one. This change reduces baseline Sentry trace and profile sampling to 10% each and full-session replay to 2%, with error-triggered replay retained. |
+| AI infrastructure | The repository already has an OpenAI client for editorial generation. The connected Vercel project reported no AI Gateway usage rows over seven days and no project-specific Gateway budget. For an approved pilot, select one workload, set the project budget, use server-side Vercel OIDC where supported, and measure cost, latency and errors on synthetic prompts before routing live traffic. |
+
+Production alerts, firewall enforcement, paid services, budget changes and release actions require owner approval. Use the existing GitHub and Vercel integrations for checkout, checks and preview verification.

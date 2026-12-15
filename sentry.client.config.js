@@ -10,18 +10,12 @@ Sentry.init({
     Sentry.replayIntegration(),
     Sentry.consoleLoggingIntegration({ levels: ['log', 'warn', 'error'] }),
   ],
-  // Define how likely traces are sampled. Adjust this value in production,
-  // or use tracesSampler for greater control.
-  tracesSampleRate: 1.0,
+  tracesSampleRate: 0.1,
   // Set 'tracePropagationTargets' to control for which URLs distributed tracing should be enabled
   tracePropagationTargets: ['localhost', /^https:\/\/ziaflow\.com\/api/],
-  // Set profileSessionSampleRate to 1.0 to profile during every session.
-  // The decision, whether to profile or not, is made once per session (when the SDK is initialized).
-  profileSessionSampleRate: 1.0,
+  profileSessionSampleRate: 0.1,
   profileLifecycle: 'trace',
-  // This sets the sample rate at 10%. You may want to change it to 100% while in development and then sample at a lower rate in production.
-  replaysSessionSampleRate: 0.1,
-  // If you're not already sampling the entire session, change the sample rate to 100% when sampling sessions where errors occur.
+  replaysSessionSampleRate: 0.02,
   replaysOnErrorSampleRate: 1.0,
   // Enable Sentry Structured Logging
   enableLogs: true,
