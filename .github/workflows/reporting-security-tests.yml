@@ -10,6 +10,11 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# Cancel only superseded runs for the same PR; preserve pushes and manual runs.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   regression:
     runs-on: ubuntu-latest
@@ -18,6 +23,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: '.nvmrc'
+          cache: npm
       - run: npm ci
       - run: npm install --prefix "$RUNNER_TEMP/reporting-db-test" @electric-sql/pglite@0.5.15 --no-audit --no-fund
       - run: node --test tests/customerio-webhook.test.mjs tests/reporting-view-access.test.mjs
