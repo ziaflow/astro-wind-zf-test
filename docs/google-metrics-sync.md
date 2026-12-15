@@ -1,5 +1,13 @@
 # Google daily metrics repair — November 5, 2026
 
+## Scheduled ownership proposed in PR #155
+
+**Import Google daily metrics** in GitHub Actions owns routine GA4 and Search Console writes. It requests a seven-day overlap ending three UTC days earlier and records durable coverage for each successful source. **Daily Metrics & Telemetry Synchronizer** delegates Google ingestion and checks persisted coverage. **Check Canonical Telemetry Freshness** remains an independent read-only check. `google_status: delegated` denotes writer ownership. Use `freshness_status` and `failed_checks` to assess the audit.
+
+Run authorized Google backfills through the **Import Google daily metrics** dispatch on `main`, using its optional `start_date` and `end_date`. The same concurrency group serializes scheduled and dispatched imports. For direct CLI or authenticated Vercel recovery, coordinate an exclusive window with the scheduled writer. A Vercel rollback to a deployment predating this change can restore the retired cron and must account for that schedule before rollback.
+
+After release, check that the Vercel Google cron has been removed, observe the next ordinary GitHub schedule, then compare both daily tables and coverage receipts against that job's source and reporting dates. An earlier audit can temporarily report missing coverage if GitHub delays the writer. Review both run timestamps before diagnosing an ingestion failure.
+
 ## Cause and evidence
 
 The existing `scripts/sync-google-metrics.mjs` did not fetch Google APIs. It contained fixed sample values dated using the current day, and an explicit refusal prevented execution. Its configuration read only `.env`, ignoring workflow environment variables. The daily `telemetry-sync.yml` workflow checks existing snapshot freshness; it does not import GA4 or GSC. This is an absent ingestion path, rather than evidence of a Google outage. The historical provenance of the eight legacy rows per source is unverified; do not use them as verified provider measurements.

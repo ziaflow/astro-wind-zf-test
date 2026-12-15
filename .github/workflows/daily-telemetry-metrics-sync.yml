@@ -5,11 +5,6 @@ on:
     # Runs daily at 03:00 UTC (20:00 Phoenix MST)
     - cron: '0 3 * * *'
   workflow_dispatch:
-    inputs:
-      force_gsc_backfill:
-        description: 'Force GSC/GA4 backfill date (YYYY-MM-DD)'
-        required: false
-        type: string
 
 permissions:
   contents: read
@@ -45,11 +40,4 @@ jobs:
           GA4_PROPERTY_ID: ${{ secrets.GA4_PROPERTY_ID }}
         # The dedicated Google workflow owns ingestion; this job checks persisted freshness.
         run: node scripts/sync-all-metrics.mjs --google-delegated
-
-      - name: Validate Telemetry Freshness
-        env:
-          SUPABASE_URL: ${{ secrets.PUBLIC_SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          GA4_PROPERTY_ID: ${{ secrets.GA4_PROPERTY_ID }}
-        run: node scripts/check-telemetry-freshness.mjs
 

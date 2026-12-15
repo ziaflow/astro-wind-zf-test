@@ -136,8 +136,19 @@ test('CLI must persist the health row and exit unsuccessfully for incomplete run
     };
   `
   );
-  for (const scenario of ['healthy', 'indexnow', 'lead_submissions', 'google', 'freshness', 'rejected', 'empty']) {
-    const { status, stdout, stderr } = spawnSync(process.execPath, ['--import', mock, entry], {
+  for (const [scenario, delegated, expectedFailure] of [
+    ['healthy', false, null],
+    ['indexnow', false, 'indexnow'],
+    ['lead_submissions', false, 'lead_submissions'],
+    ['google', false, 'google'],
+    ['google', true, null],
+    ['freshness', true, 'freshness'],
+    ['rejected', false, 'findings_write'],
+    ['empty', false, 'findings_write'],
+  ]) {
+    const args = ['--import', mock, entry];
+    if (delegated) args.push('--google-delegated');
+    const { error, status, stdout, stderr } = spawnSync(process.execPath, args, {
       encoding: 'utf8',
       timeout: 10000,
       env: {
@@ -151,17 +162,22 @@ test('CLI must persist the health row and exit unsuccessfully for incomplete run
         INDEXNOW_KEY: 'synthetic',
       },
     });
-    assert.equal(status, scenario === 'healthy' ? 0 : 1, scenario + ': ' + stderr);
+    assert.ifError(error);
+    assert.equal(status, expectedFailure ? 1 : 0, scenario + ': ' + stderr);
     assert.doesNotMatch(stdout + stderr, /private upstream message/);
     if (scenario === 'rejected' || scenario === 'empty') {
       assert.match(stderr, /findings_write/);
       assert.doesNotMatch(stdout, /Upserted .*website_optimization_findings/);
       continue;
     }
-    const saved = JSON.parse(stdout.match(/^STORED:(.+)$/m)[1]);
+    const stored = stdout.match(/^STORED:(.+)$/m);
+    assert.ok(stored, `${scenario}: ${stdout}\n${stderr}`);
+    const saved = JSON.parse(stored[1]);
     assert.equal(saved.fingerprint, 'daily-telemetry-health-status');
-    assert.equal(saved.status, scenario === 'healthy' ? 'resolved' : 'open', scenario);
-    if (scenario !== 'healthy') assert.equal(saved.evidence.failed_checks[0].check, scenario);
+    assert.equal(saved.status, expectedFailure ? 'open' : 'resolved', scenario);
+    if (expectedFailure) assert.equal(saved.evidence.failed_checks[0].check, expectedFailure);
+    else assert.deepEqual(saved.evidence.failed_checks, []);
+    if (delegated) assert.equal(saved.evidence.google_status, 'delegated');
     if (scenario === 'indexnow') assert.equal(saved.evidence.failed_checks[0].http_status, 403);
   }
 });
