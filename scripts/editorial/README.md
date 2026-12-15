@@ -14,3 +14,18 @@ The coordinator and SQLite file belong to a trusted service. All role and provid
 - Approval service delivers the complete article and revision, stores the actual message and thread receipt and accepts provider event handles only. Implement authenticated mailbox retrieval, stable verified owner identity, forwarding detection, original message linkage and unambiguous extraction of a single fresh command. Treat unresolved identity or delivery as failure. The fixture uses opaque handles into a private map. Keep replies and message identifiers out of the public repository.
 
 The policy translates public guidance into local editorial tests. A passing review is permission to request owner review. It does not predict rankings. Public references include Google's [people-first content guidance](https://developers.google.com/search/docs/fundamentals/creating-helpful-content), [generative AI guidance](https://developers.google.com/search/docs/fundamentals/using-gen-ai-content), and [spam policies](https://developers.google.com/search/docs/essentials/spam-policies).
+
+## Read-only preflight for the first provider run
+
+Run `node scripts/editorial/preflight.mjs` for the synthetic example. A trusted orchestrator can use the signed-in Sanity read-only API to compare candidate title, slug and intent with draft and published posts. Retain only the following projection and pass JSON on standard input to `node scripts/editorial/preflight.mjs --receipt-stdin`. Keep raw connector responses private. Receipt validation checks structure; the orchestrator owns provider authentication and provenance.
+
+    {"version":1,"candidate":{"slug":"example","title":"Example"},"posts":[{"slug":"example","title":"Example","version":"draft"}]}
+
+One matching slug or title yields an update brief target. Missing or ambiguous matches require human intent review. This command has no transition to staging or delivery. Compare any existing draft against its published version before proposing an edit. For the Phoenix article, check whether the existing walkthrough explains who handles a website inquiry, how it reaches the CRM and when the owner follows up. Request a verified example before adding claims. Historical search context is available in [the repository's SEO plan](../../docs/seo-conversion-plan.md).
+
+### Outlook integration acceptance checklist
+
+1. Bind the adapter to a configured tenant, mailbox and stable owner principal. Require provider-backed evidence tying the sender of the individual inbound message to that principal. Display name, From, mailbox access and conversation ID alone are insufficient. Stop if the connector cannot supply equivalent verified identity evidence.
+2. On a separately authorized send, read back the sent item in the expected mailbox. Persist its immutable provider ID, Internet Message-ID, conversation ID, exact delivered article/revision and expiry. Treat an uncertain delivery as pending.
+3. Fetch the inbound reply directly using its provider event handle. Require the same mailbox and conversation, an exact immediate In-Reply-To parent matching the stored Internet Message-ID, the current revision and an unambiguous fresh command. Reject forwarded, stale or unverifiable replies. Consume the immutable inbound message ID transactionally once.
+4. Verify these contracts with a separately authorized controlled test before connecting live delivery or release. The preflight only reads supplied metadata.
