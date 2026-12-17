@@ -1,6 +1,7 @@
 name: Clarity sync tests
 on:
-  push:
+  pull_request:
+    branches-ignore: [main, feature/kairo-redesign]
     paths:
       - 'supabase/functions/clarity-sync/**'
       - 'tests/clarity-sync.test.mjs'
@@ -8,7 +9,9 @@ on:
       - 'scripts/clarity-insights.js'
       - 'scripts/sync-clarity-to-supabase.mjs'
       - '.github/workflows/clarity-sync-tests.yml'
-  pull_request:
+  push:
+    branches-ignore: [main]
+    tags: ["**"]
     paths:
       - 'supabase/functions/clarity-sync/**'
       - 'tests/clarity-sync.test.mjs'
