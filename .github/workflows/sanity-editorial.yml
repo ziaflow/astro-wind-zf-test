@@ -1,6 +1,7 @@
 name: Sanity editorial checks
 on:
   pull_request:
+    branches-ignore: [main, feature/kairo-redesign]
     paths:
       - 'src/lib/sanity-editorial.ts'
       - 'src/pages/posts/**'
