@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -155,7 +155,7 @@ test('CLI must persist the health row and exit unsuccessfully for incomplete run
     ['rejected', 'findings_write'],
     ['empty', 'findings_write'],
   ]) {
-    const args = ['--import', mock, entry];
+    const args = ['--import', pathToFileURL(mock).href, entry];
     const { error, status, stdout, stderr } = spawnSync(process.execPath, args, {
       encoding: 'utf8',
       timeout: 10000,
@@ -188,9 +188,15 @@ test('CLI must persist the health row and exit unsuccessfully for incomplete run
     else assert.deepEqual(saved.evidence.failed_checks, []);
     assert.equal(saved.evidence.google_status, 'delegated');
     if (scenario === 'indexnow') {
-      assert.equal(saved.evidence.failed_checks[0].http_status, 403);
+      assert.equal(saved.evidence.indexnow_status, 'failed');
+      assert.deepEqual(saved.evidence.failed_checks, [{ check: 'indexnow', http_status: 403 }]);
       assert.equal(saved.evidence.freshness_status, 'passed');
       assert.match(stderr, /::error title=IndexNow submission failed::HTTP 403/);
+      const freshnessLine = stdout.split('\n').find((line) => line.includes('"gsc_captured_at"'));
+      assert.ok(freshnessLine, 'IndexNow failure must not hide logged Google receipt freshness');
+      const freshness = JSON.parse(freshnessLine);
+      assert.ok(freshness.gsc_captured_at && freshness.ga4_captured_at);
+      assert.deepEqual(freshness.failures, []);
       for (const source of ['ga4', 'gsc']) {
         assert.ok(stdout.includes('WROTE:/rest/v1/metrics_' + source + '_daily'));
         assert.ok(stdout.includes('CHECKED:' + source));

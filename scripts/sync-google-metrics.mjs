@@ -439,7 +439,8 @@ async function importFromWorkflow() {
   const env = process.env;
   if (
     env.GITHUB_ACTIONS !== 'true' ||
-    env.GITHUB_WORKFLOW_REF !== 'ziaflow/astro-wind-zf-test/.github/workflows/google-metrics-sync.yml@refs/heads/main' ||
+    env.GITHUB_WORKFLOW_REF !==
+      'ziaflow/astro-wind-zf-test/.github/workflows/google-metrics-sync.yml@refs/heads/main' ||
     !['schedule', 'workflow_dispatch'].includes(env.GITHUB_EVENT_NAME)
   ) {
     throw new Error('Google metrics sync failed: use the dedicated workflow on main');

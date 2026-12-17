@@ -20,15 +20,17 @@ on:
       - 'scripts/sync-all-metrics.mjs'
       - '.github/workflows/daily-telemetry-metrics-sync.yml'
       - 'src/pages/api/cron/sync-google-metrics.ts'
+      - 'tests/cron-auth.test.mjs'
+      - 'vercel.json'
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.event_name == 'pull_request' && format('google-metrics-test-{0}', github.run_id) || 'google-metrics-sync' }}
+  group: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'google-metrics-sync' || format('google-metrics-test-{0}', github.run_id) }}
   cancel-in-progress: false
 jobs:
-  import:
+  test:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4.1.0
@@ -36,8 +38,18 @@ jobs:
           node-version-file: '.nvmrc'
       - run: npm ci --ignore-scripts
       - run: node --test tests/google-metrics-sync.test.mjs tests/google-writer-wiring.test.mjs tests/operational-audit.test.mjs tests/cron-auth.test.mjs
+  import:
+    needs: test
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    environment: google-metrics-writer
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4.1.0
+        with:
+          node-version-file: '.nvmrc'
       - name: Import finalized daily data (seven day overlap)
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         env:
           SUPABASE_URL: ${{ secrets.PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
