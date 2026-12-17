@@ -15,10 +15,15 @@ on:
       - 'scripts/sync-google-metrics.mjs'
       - 'tests/google-metrics-sync.test.mjs'
       - '.github/workflows/google-metrics-sync.yml'
+      - 'tests/google-writer-wiring.test.mjs'
+      - 'tests/operational-audit.test.mjs'
+      - 'scripts/sync-all-metrics.mjs'
+      - '.github/workflows/daily-telemetry-metrics-sync.yml'
+      - 'src/pages/api/cron/sync-google-metrics.ts'
 permissions:
   contents: read
 concurrency:
-  group: google-metrics-sync
+  group: ${{ github.event_name == 'pull_request' && format('google-metrics-test-{0}', github.run_id) || 'google-metrics-sync' }}
   cancel-in-progress: false
 jobs:
   import:
@@ -29,9 +34,10 @@ jobs:
       - uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4.1.0
         with:
           node-version-file: '.nvmrc'
-      - run: node --test tests/google-metrics-sync.test.mjs
+      - run: npm ci --ignore-scripts
+      - run: node --test tests/google-metrics-sync.test.mjs tests/google-writer-wiring.test.mjs tests/operational-audit.test.mjs tests/cron-auth.test.mjs
       - name: Import finalized daily data (seven day overlap)
-        if: github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         env:
           SUPABASE_URL: ${{ secrets.PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}

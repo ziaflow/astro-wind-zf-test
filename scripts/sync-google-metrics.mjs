@@ -47,7 +47,7 @@ async function googleHeaders(env, fetcher) {
 }
 
 // Deliberately server-only: no anon-key fallback and no fabricated/aggregate input.
-export async function run(env = process.env, fetcher = fetch, log = console.log, runId = '') {
+export async function run(env, fetcher, log = console.log, runId = '') {
   async function request(url, body, headers, operation) {
     const response = await fetcher(url, {
       method: 'POST',
@@ -435,10 +435,22 @@ export async function propertyTotals(env = process.env, fetcher = fetch, now = D
   };
 }
 
+async function importFromWorkflow() {
+  const env = process.env;
+  if (
+    env.GITHUB_ACTIONS !== 'true' ||
+    env.GITHUB_WORKFLOW_REF !== 'ziaflow/astro-wind-zf-test/.github/workflows/google-metrics-sync.yml@refs/heads/main' ||
+    !['schedule', 'workflow_dispatch'].includes(env.GITHUB_EVENT_NAME)
+  ) {
+    throw new Error('Google metrics sync failed: use the dedicated workflow on main');
+  }
+  return run(env, fetch);
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const task = process.argv.includes('--property-totals')
     ? propertyTotals().then((result) => console.log(JSON.stringify(result, null, 2)))
-    : run();
+    : importFromWorkflow();
   task.catch((error) => {
     console.error(
       /^(Missing |Unexpected |Invalid |Google OAuth:|GSC report:|GA4 report:|Google metrics sync failed)/.test(

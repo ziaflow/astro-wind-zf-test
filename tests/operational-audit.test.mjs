@@ -103,26 +103,37 @@ test('CLI must persist the health row and exit unsuccessfully for incomplete run
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const entry = join(dir, 'sync-all-metrics.mjs');
   copyFileSync(join(here, '../scripts/sync-all-metrics.mjs'), entry);
-  for (const [name, failure] of [
-    ['sync-google-metrics', 'google'],
-    ['check-telemetry-freshness', 'freshness'],
-  ]) {
-    writeFileSync(
-      join(dir, name + '.mjs'),
-      `export async function run() { if (process.env.SCENARIO === '${failure}') throw new Error('incomplete'); }`
-    );
-  }
+  copyFileSync(join(here, '../scripts/check-telemetry-freshness.mjs'), join(dir, 'check-telemetry-freshness.mjs'));
   const mock = join(dir, 'mock.mjs');
   writeFileSync(
     mock,
     `
     const scenario = process.env.SCENARIO;
+    const receipts = [];
+    const period = new Date(Date.now() - 4 * 86400000).toISOString().slice(0,10);
+    const { run } = await import(${JSON.stringify(new URL('../scripts/sync-google-metrics.mjs', import.meta.url).href)});
+    await run({...process.env, SYNC_START_DATE:period, SYNC_END_DATE:period}, async (url, init) => {
+      if (url.includes('oauth2')) return Response.json({access_token:'fixture'});
+      if (url.includes('analyticsdata')) return Response.json({kind:'analyticsData#runReport',rowCount:1,rows:[
+        {dimensionValues:[{value:'/'}],metricValues:['4','5','1','0.2','80'].map(value=>({value}))}
+      ]});
+      if (url.includes('webmasters')) return Response.json({rows:[{keys:['https://ziaflow.com/','fixture'], clicks:1, impressions:10, ctr:0.1, position:2}]});
+      if (url.includes('google_ingestion_receipts')) receipts.push(...JSON.parse(init.body));
+      else console.log('WROTE:' + new URL(url).pathname);
+      return new Response(null,{status:201});
+    }, () => {});
     globalThis.fetch = async (url, init) => {
       const { hostname, pathname } = new URL(url);
       if (hostname === 'api.indexnow.org') {
         return new Response('private upstream message', { status: scenario === 'indexnow' ? 403 : 200 });
       }
-      if (hostname !== 'example.invalid') throw new Error('Unexpected host');
+      if (hostname !== 'ruhnueopjedaywiqhpgi.supabase.co') throw new Error('Unexpected host');
+      if (pathname.endsWith('/clarity_sync_runs')) return Response.json([{finished_at:new Date().toISOString()}]);
+      if (pathname.endsWith('/google_ingestion_receipts')) {
+        const source = new URL(url).searchParams.get('source').slice(3);
+        console.log('CHECKED:' + source);
+        return Response.json(scenario === 'freshness' ? [] : receipts.filter(row => row.source === source));
+      }
       if (pathname.endsWith('/lead_submissions')) {
         return scenario === 'lead_submissions' ? new Response(null, { status: 503 }) : Response.json([]);
       }
@@ -136,24 +147,22 @@ test('CLI must persist the health row and exit unsuccessfully for incomplete run
     };
   `
   );
-  for (const [scenario, delegated, expectedFailure] of [
-    ['healthy', false, null],
-    ['indexnow', false, 'indexnow'],
-    ['lead_submissions', false, 'lead_submissions'],
-    ['google', false, 'google'],
-    ['google', true, null],
-    ['freshness', true, 'freshness'],
-    ['rejected', false, 'findings_write'],
-    ['empty', false, 'findings_write'],
+  for (const [scenario, expectedFailure] of [
+    ['healthy', null],
+    ['indexnow', 'indexnow'],
+    ['lead_submissions', 'lead_submissions'],
+    ['freshness', 'freshness'],
+    ['rejected', 'findings_write'],
+    ['empty', 'findings_write'],
   ]) {
     const args = ['--import', mock, entry];
-    if (delegated) args.push('--google-delegated');
     const { error, status, stdout, stderr } = spawnSync(process.execPath, args, {
       encoding: 'utf8',
       timeout: 10000,
       env: {
         SCENARIO: scenario,
-        SUPABASE_URL: 'https://example.invalid',
+        SUPABASE_URL: 'https://ruhnueopjedaywiqhpgi.supabase.co',
+        GITHUB_ACTIONS: 'true',
         SUPABASE_SERVICE_ROLE_KEY: 'synthetic',
         GOOGLE_CLIENT_ID: 'synthetic',
         GOOGLE_CLIENT_SECRET: 'synthetic',
@@ -177,7 +186,15 @@ test('CLI must persist the health row and exit unsuccessfully for incomplete run
     assert.equal(saved.status, expectedFailure ? 'open' : 'resolved', scenario);
     if (expectedFailure) assert.equal(saved.evidence.failed_checks[0].check, expectedFailure);
     else assert.deepEqual(saved.evidence.failed_checks, []);
-    if (delegated) assert.equal(saved.evidence.google_status, 'delegated');
-    if (scenario === 'indexnow') assert.equal(saved.evidence.failed_checks[0].http_status, 403);
+    assert.equal(saved.evidence.google_status, 'delegated');
+    if (scenario === 'indexnow') {
+      assert.equal(saved.evidence.failed_checks[0].http_status, 403);
+      assert.equal(saved.evidence.freshness_status, 'passed');
+      assert.match(stderr, /::error title=IndexNow submission failed::HTTP 403/);
+      for (const source of ['ga4', 'gsc']) {
+        assert.ok(stdout.includes('WROTE:/rest/v1/metrics_' + source + '_daily'));
+        assert.ok(stdout.includes('CHECKED:' + source));
+      }
+    }
   }
 });

@@ -39,5 +39,5 @@ jobs:
           BING_WEBMASTER_API_KEY: ${{ secrets.BING_WEBMASTER_API_KEY }}
           GA4_PROPERTY_ID: ${{ secrets.GA4_PROPERTY_ID }}
         # The dedicated Google workflow owns ingestion; this job checks persisted freshness.
-        run: node scripts/sync-all-metrics.mjs --google-delegated
+        run: node scripts/sync-all-metrics.mjs
 
