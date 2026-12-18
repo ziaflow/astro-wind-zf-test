@@ -14,6 +14,8 @@ import { createImageUrlBuilder, type SanityImageSource } from '@sanity/image-url
 import AuditSection from '@/components/home/audit-section.astro';
 import SalesForm from '@/components/pricing/sales-form.astro';
 import Cta from '@/components/shared/cta.astro';
+import { footerContact } from '@/data/footer';
+import { site } from '@/data/site';
 
 export const prerender = true;
 
@@ -56,6 +58,8 @@ const urlFor = (source: SanityImageSource) =>
 const postImageUrl = post.mainImage ? urlFor(post.mainImage)?.width(1200).height(675).url() : null;
 
 const view = postPresentation(post);
+const phone = footerContact.methods.find((method) => method.href.startsWith('tel:'));
+const companyLinkedIn = site.socials.find((social) => social.label === 'LinkedIn');
 const metadata = {
   title: view.title,
   openGraph: {
@@ -98,6 +102,7 @@ const formattedDate = (value: string) =>
       <h1 class="font-display text-4xl md:text-5xl font-bold text-bone mb-4 leading-tight">{post.title}</h1>
       <PostByline authors={view.authors} />
       <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-mute mb-8 pb-8 border-b border-line">
+        {view.category && <span>{view.category}</span>}
         {
           view.published && (
             <span>
@@ -114,9 +119,42 @@ const formattedDate = (value: string) =>
         }
       </div>
 
+      {
+        view.tags.length > 0 && (
+          <ul class="flex flex-wrap gap-2 mb-6 text-sm text-mute" aria-label="Article topics">
+            {view.tags.map((tag) => (
+              <li class="rounded border border-line px-2 py-1">{tag}</li>
+            ))}
+          </ul>
+        )
+      }
       <div class="prose-kairo max-w-none">
         {post.body && <PortableText value={post.body} />}
       </div>
+      <aside class="mt-10 rounded-xl border border-line p-5" aria-label="Contact ZiaFlow">
+        <h2 class="text-lg font-semibold text-bone">Talk with ZiaFlow</h2>
+        <ul class="mt-2 flex flex-wrap gap-4 text-sm">
+          {
+            phone && (
+              <li>
+                <a class="underline" href={phone.href}>
+                  Call {phone.value}
+                </a>
+              </li>
+            )
+          }
+          <li><a class="underline" href={site.cta.primary.href}>{site.cta.primary.label}</a></li>
+          {
+            companyLinkedIn && (
+              <li>
+                <a class="underline" href={companyLinkedIn.href}>
+                  ZiaFlow on LinkedIn
+                </a>
+              </li>
+            )
+          }
+        </ul>
+      </aside>
     </article>
   </section>
   <AuditSection />
