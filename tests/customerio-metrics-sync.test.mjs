@@ -16,7 +16,7 @@ const json = (data) => new Response(JSON.stringify(data));
 
 const dailyReport = () => ({
   start: '2026-11-01 00:00:00 +0000 UTC',
-  end: '2026-11-03 00:00:00 +0000 UTC',
+  end: '2026-11-02 23:59:59 +0000 UTC',
   res: 'days',
   metric: {
     series: {
@@ -43,7 +43,7 @@ test('maps Customer.io series to metrics_customerio_daily with on_conflict merge
         res: 'days',
         tz: 'UTC',
         start: String(Date.parse('2026-11-01T00:00:00Z') / 1000),
-        end: String(Date.parse('2026-11-03T00:00:00Z') / 1000),
+        end: String(Date.parse('2026-11-02T23:59:59Z') / 1000),
       });
       return json(dailyReport());
     }
@@ -52,7 +52,7 @@ test('maps Customer.io series to metrics_customerio_daily with on_conflict merge
   };
 
   const logs = [];
-  await run(env, fetcher, (msg) => logs.push(msg));
+  await run(env, fetcher, (msg) => logs.push(msg), 'test-run');
 
   assert.equal(writes.length, 1);
   assert.match(writes[0].url, /on_conflict=date,campaign_id$/);
@@ -62,7 +62,17 @@ test('maps Customer.io series to metrics_customerio_daily with on_conflict merge
     { ...campaign, date: '2026-11-01', sent: 10, delivered: 9, opened: 5, clicked: 2, unsubscribed: 0, spammed: 1 },
     { ...campaign, date: '2026-11-02', sent: 8, delivered: 7, opened: 4, clicked: 1, unsubscribed: 1, spammed: 0 },
   ]);
-  assert.deepEqual(logs.map(JSON.parse), [{ source: 'customerio', status: 'success', rows_written: 2 }]);
+  assert.deepEqual(logs.map(JSON.parse), [
+    {
+      source: 'customerio',
+      status: 'success',
+      run_id: 'test-run',
+      campaign_id: '4',
+      period_start: '2026-11-01',
+      period_end: '2026-11-02',
+      rows_written: 2,
+    },
+  ]);
   assert.equal(failureLog.mock.callCount(), 0);
 });
 
@@ -72,6 +82,41 @@ test('missing credentials reject before network call', async (t) => {
   await assert.rejects(run({}, fetcher), /Missing/);
   await assert.rejects(run({ ...env, SUPABASE_URL: 'https://evil.supabase.co' }, fetcher), /Unexpected/);
   await assert.rejects(run({ ...env, CUSTOMERIO_CAMPAIGN_ID: 'invalid' }, fetcher), /Invalid numeric/);
+});
+
+test('cron records its single-day success after persistence', async (t) => {
+  t.mock.property(process, 'env', { ...env, SYNC_START_DATE: '2026-11-02', CRON_SECRET: 'test-secret' });
+  const log = t.mock.method(console, 'info', () => {});
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (options.method === 'GET') {
+      const query = new URL(url).searchParams;
+      assert.equal(Number(query.get('end')) - Number(query.get('start')), 86399);
+      const report = dailyReport();
+      report.start = '2026-11-02 00:00:00 +0000 UTC';
+      for (const counts of Object.values(report.metric.series)) counts.shift();
+      return json(report);
+    }
+    const [row] = JSON.parse(options.body);
+    assert.equal(row.date, '2026-11-02');
+    assert.equal(row.sent, 8);
+    assert.equal(log.mock.callCount(), 0);
+    return new Response(null, { status: 204 });
+  });
+  const request = new Request('https://example.test/api/cron/sync-customerio', {
+    headers: { authorization: 'Bearer test-secret' },
+  });
+  const response = await GET({ request });
+  assert.equal(response.status, 200);
+  const { logs } = await response.json();
+  assert.deepEqual(
+    log.mock.calls.map(({ arguments: args }) => args),
+    [logs]
+  );
+  const event = JSON.parse(logs[0]);
+  assert.match(event.run_id, /^[0-9a-f-]{36}$/);
+  assert.equal(event.period_start, '2026-11-02');
+  assert.equal(event.period_end, '2026-11-02');
+  assert.equal(event.rows_written, 1);
 });
 
 test('negative counts or invalid dates reject cleanly', async (t) => {
@@ -98,7 +143,7 @@ test('rejects inconsistent reporting windows and incomplete daily buckets before
       report.start = '2026-10-31 00:00:00 +0000 UTC';
     },
     (report) => {
-      report.end = '2026-11-02 00:00:00 +0000 UTC';
+      report.end = '2026-11-03 00:00:00 +0000 UTC';
     },
     (report) => {
       report.res = 'hours';
@@ -108,6 +153,9 @@ test('rejects inconsistent reporting windows and incomplete daily buckets before
     },
     (report) => {
       report.metric.series.opened.pop();
+    },
+    (report) => {
+      for (const counts of Object.values(report.metric.series)) counts.push(1);
     },
     (report) => {
       report.metric.series.clicked[1] = null;
