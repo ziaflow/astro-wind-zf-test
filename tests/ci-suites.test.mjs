@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { select, suites } from '../scripts/ci-suites.mjs';
+test('PR suite selection and full verification fallback', () => {
+  const route = (path) => select('pull_request', 'M\0' + path + '\0');
+  assert.deepEqual(route('docs/guide.md'), []);
+  assert(route('src/data/post/story.md').includes('editorial'));
+  assert(route('src/config/redirects.ts').includes('routing'));
+  assert.deepEqual(route('supabase/functions/clarity-sync/index.ts'), ['clarity']);
+  for (const file of ['package-lock.json', 'playwright.config.ts', '.github/workflows/actions.yaml', 'unknown'])
+    assert.deepEqual(route(file), suites);
+  for (const diff of [undefined, 'D\0docs/a.md\0', 'R100\0docs/a.md\0docs/b.md\0'])
+    assert.deepEqual(select('pull_request', diff), suites);
+  assert.deepEqual(select('push', 'M\0README.md\0'), suites);
+});

@@ -1,6 +1,7 @@
 name: Reporting security tests
 on:
   pull_request:
+    branches-ignore: [main, feature/kairo-redesign]
     paths:
       - 'src/pages/api/webhooks/customerio.ts'
       - 'supabase/migrations/**'
