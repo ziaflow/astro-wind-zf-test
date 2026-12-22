@@ -63,3 +63,27 @@ Place the following configuration in `~/.gemini/config/sidecars/overnight-batch-
 }
 ```
 
+
+## Passive bridge diagnostics
+
+Run `node scripts/hermes-bridge.mjs diagnose` from the checkout to print one JSON report.
+Use `node --test tests/bridge-diagnostics.test.mjs` for the offline fixture checks.
+The diagnostic takes no options. It runs before dotenv and never calls the runner,
+providers, a shell, process listings or remote hosts.
+
+- **Scope** is the current host and checkout only. A cloud checkout cannot establish
+  the state of a workstation or another hosted agent. Cloud connectivity stays unverified.
+- **Installed** means a nonempty regular executable candidate at the conventional
+  user-local Hermes location or the runner's platform-specific Antigravity bin location.
+  Windows checks file presence. There is no PATH search or version check.
+  A not-found result applies only to the location checked. Links, access errors and
+  unexpected file types leave the observation unverified.
+- **Configured** stays unverified for services. The report checks only file metadata
+  for the Hermes YAML and user service unit and the overnight sidecar. Presence cannot
+  establish valid settings, authorization or an enabled schedule.
+- **Queue** reports counts for the four known states after basic version and task
+  shape checks. It reads at most 1 MiB plus one byte for growth detection. Missing,
+  unreadable, malformed or oversized queues yield no counts. No queue is created.
+- **Running** stays unverified. An in-progress record can be stale. Confirm service
+  health separately on the appropriate host. Exit zero indicates the report was
+  generated even if individual observations are unknown.

@@ -7,7 +7,15 @@ test('PR suite selection and full verification fallback', () => {
   assert(route('src/data/post/story.md').includes('editorial'));
   assert(route('src/config/redirects.ts').includes('routing'));
   assert.deepEqual(route('supabase/functions/clarity-sync/index.ts'), ['clarity']);
-  for (const file of ['package-lock.json', 'playwright.config.ts', '.github/workflows/actions.yaml', 'unknown'])
+  for (const file of [
+    'package-lock.json',
+    'playwright.config.ts',
+    '.github/workflows/actions.yaml',
+    'scripts/hermes-bridge.mjs',
+    'scripts/bridge-diagnostics.mjs',
+    'tests/bridge-diagnostics.test.mjs',
+    'unknown',
+  ])
     assert.deepEqual(route(file), suites);
   for (const diff of [undefined, 'D\0docs/a.md\0', 'R100\0docs/a.md\0docs/b.md\0'])
     assert.deepEqual(select('pull_request', diff), suites);
