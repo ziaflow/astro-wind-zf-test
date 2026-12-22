@@ -16,15 +16,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import dotenv from 'dotenv';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..');
 const QUEUE_FILE = path.join(ROOT_DIR, 'task_queue.json');
-
-// Load .env quietly if present
-dotenv.config({ path: path.join(ROOT_DIR, '.env'), quiet: true });
 
 function loadQueue() {
   if (!fs.existsSync(QUEUE_FILE)) {
@@ -209,6 +205,24 @@ async function syncWithSupabase() {
 async function main() {
   const args = process.argv.slice(2);
   const command = args[0] || 'status';
+  if (command === 'diagnose') {
+    if (args.length !== 1) {
+      console.error('Usage: node scripts/hermes-bridge.mjs diagnose');
+      process.exitCode = 2;
+      return;
+    }
+    try {
+      const { diagnose } = await import('./bridge-diagnostics.mjs');
+      console.log(JSON.stringify(diagnose(QUEUE_FILE)));
+    } catch {
+      console.error('Diagnostics unavailable');
+      process.exitCode = 1;
+    }
+    return;
+  }
+
+  const { default: dotenv } = await import('dotenv');
+  dotenv.config({ path: path.join(ROOT_DIR, '.env'), quiet: true });
 
   if (command === 'help' || args.includes('--help') || args.includes('-h')) {
     console.log(`
@@ -217,6 +231,7 @@ Usage:
   node scripts/hermes-bridge.mjs [command] [options]
 
 Commands:
+  diagnose                   Passive local observations only (JSON)
   status                     Show queue status
   enqueue, add               Enqueue a new task
   dispatch, run              Dispatch and execute next task
