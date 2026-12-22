@@ -1,11 +1,20 @@
 # ZiaFlow Architecture & Execution Plan
 
-> Status reconciled November 7, 2026: see [verified GitHub/Vercel status](docs/implementation-status-2026-11-07.md). Historical schedules and metrics below are not current completion evidence.
+> [November 7 status at 1955646](docs/implementation-status-2026-11-07.md) records the earlier release. Treat the milestone checklists, schedules and metrics below as historical evidence.
 
-**Last Updated:** November 7, 2026 (America/Phoenix)  
-**Current production branch:** `main` at `1955646`; `feature/kairo-redesign` is historical.  
-**Production URL:** [https://ziaflow.com](https://ziaflow.com)  
-**Vercel Preview URL:** [https://astro-wind-zf-test-git-feature-5cfddc-jeremys224-4312s-projects.vercel.app](https://astro-wind-zf-test-git-feature-5cfddc-jeremys224-4312s-projects.vercel.app)
+**Production branch** — `main`. The former `feature/kairo-redesign` branch and its Preview are historical.
+
+### December 22, 2026 · [ZIA-7](https://linear.app/ziaflow/issue/ZIA-7) production sample
+
+The [production site](https://ziaflow.com) served [148a22d](https://github.com/ziaflow/astro-wind-zf-test/commit/148a22d6c2a808d9bc6bdf9bbdec54d4bcc3c0e7) at the time of testing. The [main workflow](https://github.com/ziaflow/astro-wind-zf-test/actions/runs/51058371019) passed. Recheck the production alias before repeating acceptance.
+
+- Chromium at 390 × 844 with reduced motion found one matching canonical and no horizontal overflow on the homepage, contact page, web development service, article below and booking page. The fourth Tab reached the homepage menu. Enter opened it and Escape closed it with focus on the toggle.
+- `www.ziaflow.com/contact` returned 308 to [the apex contact page](https://ziaflow.com/contact). `/services/astro` returned 301 to [web development](https://ziaflow.com/services/web-development). Each destination returned 200 in one hop.
+- The contact form retained native POST to `/api/contact`. [Booking](https://ziaflow.com/booking) retained the Calendly fallback. External requests and submissions were blocked. Keep acceptance open for a persisted inquiry matched to downstream delivery and a confirmed booking matched to its conversion record.
+
+These checks cover a sample. They do not establish full URL parity or accessibility conformance.
+
+**Historical feature Preview** — [https://astro-wind-zf-test-git-feature-5cfddc-jeremys224-4312s-projects.vercel.app](https://astro-wind-zf-test-git-feature-5cfddc-jeremys224-4312s-projects.vercel.app)
 
 ---
 
@@ -32,7 +41,7 @@ ZiaFlow engineers high-performance websites and verified lead follow-up systems 
 
 - [x] **Dark Obsidian & Garnet Aesthetic:** Adopted charcoal `#101010` / `#1a1a1a`, crimson/garnet `#A22A36` signal accent, and turquoise `#3F9B93` operational touches.
 - [x] **Typography & Token Scale:** Ported `@theme` tokens and font scales (`hero`, `display`, `title`, `subtitle`, `lead`, `label`) with `@layer` protection.
-- [x] **Navigation & Header:** Modernized sticky navigation with direct phone CTA `(602) 834-4239`, Microsoft Bookings link, and streamlined mobile drawer.
+- [x] **Navigation & Header:** Modernized sticky navigation with direct phone CTA `(602) 834-4239` and a mobile drawer. The current [booking page](src/components/common/BookingFrame.astro) uses Calendly.
 - [x] **Ask AI Float Pill:** Relocated from blocking screen center to unobtrusive bottom-right (`bottom: 18px; right: 18px`) with persistent `×` dismissal.
 - [x] **Interactive Growth Tools:** Ported 5 self-assessment & planning tools:
   - `/growth-tools/lead-follow-up-assessment`
@@ -81,10 +90,10 @@ These recorded passes were not rerun for the current production SHA; see the sta
 
 ### E. 404 Elimination & Link Equity Preservation
 
-- [x] **Permanent 301 Redirects:** Configured 33 permanent redirects in `astro.config.ts` and mirrored in `src/middleware.ts` covering:
+- [x] **Permanent 301 Redirects:** Astro and middleware share the [legacy redirect map](src/config/redirects.ts). The list below includes historical examples.
   - Growth Tools: `/lead-follow-up-assessment`, `/software-stack-assessment`, `/website-conversion-checklist` -> `/growth-tools/:slug`.
-  - Legacy Blog Slugs: `/web-development-in-2026-a-practical-guide-to-building-faster-safer-conversion-ready-websites` and `/web-development-in-2026-a-practical-guide-to-building-fast-secure-conversion-ready-websites` -> canonical high-converting guide.
-  - Legacy `/blog/:slug` prefix requests -> canonical root `/:slug`.
+  - The December 22 sample confirmed a single 301 from `/posts/web-development-in-2026-a-practical-guide-to-building-faster-safer-conversion-ready-websites` to the [canonical guide](https://ziaflow.com/web-development-in-2026-a-practical-guide-to-building-fast-secure-conversion-ready-websites), which returned 200.
+  - Check individual blog aliases against the map. Some redirect to service pages.
   - Legacy sub-service URLs: `/services/astro`, `/services/react`, `/services/wix` -> `/services/web-development`; `/services/shopify` -> `/services/ecommerce`.
   - Empty category archives: `/category/strategy`, `/category/tutorial` -> `/blog`.
   - Legacy case study: `/case-studies/scottsdale-dental-patient-intake-automation` -> `/case-studies`.
@@ -159,7 +168,7 @@ These recorded passes were not rerun for the current production SHA; see the sta
 
 ### A. Historical Sanity CMS Content Lake Inventory (Project `92p0tpps`, Dataset `production`)
 
-A comprehensive query of the live Sanity Content Lake revealed **16 draft articles** currently held in `drafts.*` status (0 published articles):
+The historical snapshot reported 16 drafts and zero published articles. The table lists eight examples. Recheck the dataset and live URLs before scheduling publication or changing a slug.
 
 | Sanity Draft Document ID / Slug                                                         | Title                                                                                  | GSC / Bing Target Alignment                                                                                                                | Publication Priority    |
 | :-------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------- | :---------------------- |
