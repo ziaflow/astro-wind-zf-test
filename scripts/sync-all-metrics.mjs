@@ -6,7 +6,7 @@
  * Microsoft Clarity is collected exclusively by the scheduled Supabase clarity-sync function.
  * 2. IndexNow: Submits current sitemap URLs to Bing and Yandex search engines
  * 3. Bing Webmaster Tools: Verifies Bing index status
- * 4. Google Search Console & GA4: Ingests daily search performance & traffic to public.metrics_gsc_daily & public.metrics_ga4_daily
+ * 4. Google Search Console & GA4: Validates persisted coverage from the dedicated Google import
  * 5. Error & Issues Scanner: Audits failed lead intakes, client-side script errors, dead clicks, and broken links
  * 6. Telemetry Freshness & Issues Ledger: Updates public.website_optimization_findings and validates SLAs
  */
@@ -36,7 +36,7 @@ const results = {
   timestamp: new Date().toISOString(),
   indexnow: { status: 'skipped', details: null },
   bing: { status: 'skipped', details: null },
-  google: { status: 'skipped', details: null },
+  google: { status: 'delegated', details: 'Dedicated Google metrics workflow owns ingestion' },
   errors_and_issues: { status: 'skipped', details: null },
   freshness: { status: 'skipped', details: null },
 };
@@ -312,34 +312,6 @@ async function syncBingWebmaster(env = process.env, fetcher = fetch) {
   }
 }
 
-async function syncGoogle() {
-  console.log('\n--- 4. Google Search Console & GA4 Sync ---');
-  const hasGoogleCreds =
-    process.env.GOOGLE_CLIENT_ID &&
-    process.env.GOOGLE_CLIENT_SECRET &&
-    process.env.GOOGLE_REFRESH_TOKEN &&
-    process.env.GA4_PROPERTY_ID;
-
-  if (!hasGoogleCreds) {
-    console.warn('Google metrics sync skipped: missing credentials.');
-    results.google = {
-      status: 'skipped',
-      details: 'Missing Google credentials',
-    };
-    return results.google;
-  }
-
-  try {
-    const { run } = await import('./sync-google-metrics.mjs');
-    await run();
-    console.log('✅ Google GSC & GA4 sync completed successfully.');
-    results.google = { status: 'success' };
-  } catch (err) {
-    console.error('❌ Google metrics sync failed:', err.message);
-    results.google = { status: 'failed', error: err.message };
-  }
-}
-
 async function scanAndSyncErrorsAndIssues(fetcher = fetch, upstream = {}) {
   console.log('\n--- 4. Errors & Operational Issues Audit ---');
   if (!SUPABASE_URL || !SUPABASE_KEY) {
@@ -360,7 +332,7 @@ async function scanAndSyncErrorsAndIssues(fetcher = fetch, upstream = {}) {
   for (const name of ['indexnow', 'bing']) {
     if (upstream[name]?.status === 'failed') noteFailure(name, upstream[name].http_status);
   }
-  if (upstream.google && upstream.google.status !== 'success') noteFailure('google');
+  if (upstream.google && !['success', 'delegated'].includes(upstream.google.status)) noteFailure('google');
   if (upstream.freshness && upstream.freshness.status !== 'passed') noteFailure('freshness');
 
   // A. Check for Failed Lead Submissions (Intake & Delivery Drop-offs)
@@ -529,8 +501,11 @@ async function main() {
   console.log('========================================================');
 
   await syncIndexNow();
+  if (results.indexnow.status === 'failed' && process.env.GITHUB_ACTIONS === 'true') {
+    const reason = results.indexnow.http_status ? `HTTP ${results.indexnow.http_status}` : 'Request unavailable';
+    console.error(`::error title=IndexNow submission failed::${reason}`);
+  }
   await syncBingWebmaster();
-  await syncGoogle();
   await checkFreshness();
   await scanAndSyncErrorsAndIssues(fetch, results);
 
@@ -538,10 +513,12 @@ async function main() {
   console.log('📊 Daily Sync Results Summary:');
   console.log(JSON.stringify(results, null, 2));
   console.log('========================================================\n');
-  if (results.google.status !== 'success' || results.errors_and_issues.status === 'failed') process.exitCode = 1;
+  if (!['success', 'delegated'].includes(results.google.status) || results.errors_and_issues.status === 'failed') {
+    process.exitCode = 1;
+  }
 }
 
-export { parseBingDate, parseUrlPath, scanAndSyncErrorsAndIssues, syncBingWebmaster, syncGoogle };
+export { parseBingDate, parseUrlPath, scanAndSyncErrorsAndIssues, syncBingWebmaster };
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main().catch((err) => {

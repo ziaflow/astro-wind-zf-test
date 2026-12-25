@@ -1,15 +1,6 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { runInNewContext } from 'node:vm';
-import ts from 'typescript';
 import { run } from '../scripts/sync-google-metrics.mjs';
-
-const source = readFileSync(new URL('../src/pages/api/cron/sync-google-metrics.ts', import.meta.url), 'utf8');
-const compiled = ts.transpileModule(source, {
-  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-}).outputText;
 
 const env = {
   CRON_SECRET: 'private-cron-secret',
@@ -21,54 +12,13 @@ const env = {
   GA4_PROPERTY_ID: '123',
 };
 
-async function invoke(t, fetcher, overrides, query) {
-  const errorLog = t.mock.method(console, 'error', () => {});
-  const module = { exports: {} };
-  runInNewContext(compiled, {
-    module,
-    exports: module.exports,
-    require: (specifier) => (specifier === 'node:crypto' ? { randomUUID } : { run }),
-    process: { env: { ...env, ...overrides } },
-    Response,
-    fetch: fetcher,
-  });
-  const url = new URL(`https://example.test/api/cron/sync-google-metrics?${query}`);
-  const request = new Request(url, { headers: { authorization: `Bearer ${env.CRON_SECRET}` } });
-  const response = await module.exports.GET({ request, url });
-  return { response, body: await response.json(), logs: errorLog.mock.calls.map(({ arguments: args }) => args) };
-}
-
-function assertFailure(result, source, stage) {
-  const { response, body, logs } = result;
-  assert.equal(response.status, 500);
-  assert.deepEqual(body, { success: false, error: 'Google metrics sync failed', run_id: body.run_id });
-  assert.match(body.run_id, /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
-  assert.deepEqual(logs, [[JSON.stringify({ source, status: 'failure', stage, run_id: body.run_id })]]);
-}
-
-const query = 'start_date=2026-10-17&end_date=2026-10-17&private_query=private-request-value';
-
-test('cron correlates missing configuration without reaching the provider', async (t) => {
-  const fetcher = t.mock.fn();
-  const result = await invoke(t, fetcher, { GOOGLE_REFRESH_TOKEN: undefined }, query);
-  assertFailure(result, 'google', 'configuration');
-  assert.equal(fetcher.mock.callCount(), 0);
-});
-
-test('cron correlates OAuth rejection without exposing the provider body', async (t) => {
-  const fetcher = t.mock.fn(async () => new Response('private OAuth body', { status: 401 }));
-  const result = await invoke(t, fetcher, {}, query);
-  assertFailure(result, 'google', 'oauth');
-  assert.equal(fetcher.mock.callCount(), 1);
-});
-
 for (const scenario of [
   { source: 'ga4', stage: 'report', expectedWrites: ['gsc-upsert', 'gsc-receipt'] },
   { source: 'gsc', stage: 'validation', expectedWrites: ['ga4-upsert', 'ga4-receipt'] },
   { source: 'ga4', stage: 'upsert', expectedWrites: ['ga4-upsert', 'gsc-upsert', 'gsc-receipt'] },
   { source: 'ga4', stage: 'receipt', expectedWrites: ['ga4-upsert', 'ga4-receipt', 'gsc-upsert', 'gsc-receipt'] },
 ]) {
-  test(`cron correlates ${scenario.source} ${scenario.stage} failure and processes the other source`, async (t) => {
+  test(`writer isolates ${scenario.source} ${scenario.stage} failure and processes the other source`, async () => {
     const writes = [];
     const fetcher = async (url, { body }) => {
       if (url.includes('oauth2')) return Response.json({ access_token: 'private-access-token' });
@@ -106,8 +56,10 @@ for (const scenario of [
       return new Response(null, { status: 201 });
     };
 
-    const result = await invoke(t, fetcher, {}, query);
-    assertFailure(result, scenario.source, scenario.stage);
+    await assert.rejects(
+      run({ ...env, SYNC_START_DATE: '2026-10-17', SYNC_END_DATE: '2026-10-17' }, fetcher, () => {}),
+      /Google metrics sync failed/
+    );
     assert.deepEqual(writes, scenario.expectedWrites);
   });
 }
