@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildArticleSchema, postPresentation, serializeJsonLd } from '../src/lib/sanity-editorial.ts';
+import { authorBrandMark, buildArticleSchema, postPresentation, serializeJsonLd } from '../src/lib/sanity-editorial.ts';
 
 const url = 'https://ziaflow.com/posts/existing-slug';
 test('legacy posts keep title and publication date; technical saves do not claim review', () => {
@@ -75,4 +75,23 @@ test('JSON-LD cannot terminate its script through CMS text', () => {
   const json = serializeJsonLd(buildArticleSchema({ title }, url));
   assert.equal(json.includes('<'), false);
   assert.equal(JSON.parse(json).headline, title);
+});
+
+test('article topics are normalized and publisher LinkedIn is not an author identity', () => {
+  const post = { title: 'Post', category: ' SEO ', tags: [' Local SEO ', '', 'Local SEO', 'Websites'] };
+  const view = postPresentation(post);
+  const schema = buildArticleSchema(post, url);
+  assert.deepEqual(view.tags, ['Local SEO', 'Websites']);
+  assert.equal(schema.articleSection, 'SEO');
+  assert.deepEqual(schema.publisher.sameAs, ['https://www.linkedin.com/company/ziaflow']);
+  assert.equal(schema.author.sameAs, undefined);
+  assert.equal(schema.keywords, undefined);
+});
+
+test('company logo is a decorative fallback for Jeremy, never a Person image', () => {
+  const author = { _id: '414218e0-bad0-4713-b24f-8b3dce44c2c0', name: 'Jeremy Sanchez' };
+  assert.equal(authorBrandMark(author), '/favicon.svg');
+  assert.equal(authorBrandMark({ ...author, imageUrl: 'https://ziaflow.com/headshot.jpg' }), undefined);
+  assert.equal(authorBrandMark({ _id: 'another-author' }), undefined);
+  assert.equal(buildArticleSchema({ authors: [author] }, url).author[0].image, undefined);
 });

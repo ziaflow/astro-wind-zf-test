@@ -1,5 +1,5 @@
 ---
-import type { postPresentation } from '~/lib/sanity-editorial';
+import { authorBrandMark, type postPresentation } from '~/lib/sanity-editorial';
 interface Props {
   authors: ReturnType<typeof postPresentation>['authors'];
 }
@@ -11,13 +11,16 @@ const { authors } = Astro.props;
     authors.length ? (
       authors.map((author) => (
         <div class="flex items-start gap-3">
-          {author.imageUrl && (
+          {(author.imageUrl || authorBrandMark(author)) && (
             <img
-              src={author.imageUrl}
+              src={author.imageUrl || authorBrandMark(author)}
               alt=""
               width="48"
               height="48"
-              class="h-12 w-12 rounded-full object-cover"
+              class:list={[
+                'h-12 w-12 shrink-0',
+                author.imageUrl ? 'rounded-full object-cover' : 'rounded-md object-contain',
+              ]}
               loading="lazy"
             />
           )}
