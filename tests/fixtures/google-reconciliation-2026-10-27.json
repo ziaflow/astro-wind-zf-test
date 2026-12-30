@@ -1,0 +1,9 @@
+{
+  "start": "2026-10-27",
+  "end": "2026-11-25",
+  "gscProperty": "sc-domain:ziaflow.com",
+  "ga4Property": "379015221",
+  "ga4Timezone": "America/Los_Angeles",
+  "provider": { "gscImpressions": 929, "gscClicks": 3, "ga4Sessions": 310, "ga4ActiveUsers": 288 },
+  "warehouseDiagnostic": { "gscImpressions": 575, "gscClicks": 0, "ga4Sessions": 403, "ga4ActiveUsers": 387 }
+}

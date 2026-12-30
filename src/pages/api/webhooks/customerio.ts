@@ -8,12 +8,15 @@ interface CustomerIoWebhookEvent {
   event_id?: string;
   id?: string;
   event_type?: string;
+  object_type?: string;
   metric?: string;
   type?: string;
   timestamp?: number | string;
   data?: {
     recipient?: string;
     email?: string;
+    email_address?: string;
+    identifiers?: { email?: string };
     delivery_id?: string | number;
     action_id?: string | number;
     campaign_id?: string | number;
@@ -51,15 +54,19 @@ export const POST: APIRoute = async ({ request }) => {
 
     // Replay defense: verify timestamp is within a 5-minute (300 seconds) tolerance window
     const parsedTimestamp = Number(timestamp);
-    if (!isNaN(parsedTimestamp)) {
-      const currentSeconds = Math.floor(Date.now() / 1000);
-      if (Math.abs(currentSeconds - parsedTimestamp) > 300) {
-        console.warn(`[customerio-webhook] rejected: timestamp out of tolerance (${timestamp} vs ${currentSeconds})`);
-        return new Response(JSON.stringify({ error: 'Timestamp expired' }), {
-          status: 401,
-          headers: { 'Content-Type': 'application/json' },
-        });
-      }
+    if (!/^\d+$/.test(timestamp) || !Number.isSafeInteger(parsedTimestamp)) {
+      return new Response(JSON.stringify({ error: 'Invalid timestamp' }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    const currentSeconds = Math.floor(Date.now() / 1000);
+    if (Math.abs(currentSeconds - parsedTimestamp) > 300) {
+      console.warn(`[customerio-webhook] rejected: timestamp out of tolerance (${timestamp} vs ${currentSeconds})`);
+      return new Response(JSON.stringify({ error: 'Timestamp expired' }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' },
+      });
     }
 
     // Recompute signature: v0:<timestamp>:<raw body>
@@ -78,6 +85,13 @@ export const POST: APIRoute = async ({ request }) => {
   } else {
     // Fallback: Optional legacy bearer token check if signing key is not yet configured
     const legacySecret = import.meta.env.CUSTOMER_IO_WEBHOOK_SECRET;
+    if (!legacySecret) {
+      console.error('[customerio-webhook] authentication is not configured');
+      return new Response(JSON.stringify({ error: 'Webhook authentication unavailable' }), {
+        status: 503,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
     if (legacySecret) {
       const authHeader = request.headers.get('authorization') || '';
       const secretHeader = request.headers.get('x-cio-webhook-secret') || '';
@@ -128,8 +142,15 @@ export const POST: APIRoute = async ({ request }) => {
   // 4. Normalize records for idempotent upsert
   const records = events.map((event) => {
     const data = event.data || {};
-    const recipient = String(data.recipient || data.email || event.recipient || 'unknown').toLowerCase();
-    const eventType = String(event.event_type || event.metric || event.type || 'unknown');
+    const recipient = String(
+      data.recipient || data.email || data.email_address || data.identifiers?.email || event.recipient || 'unknown'
+    ).toLowerCase();
+    const eventType = String(
+      event.event_type ||
+        (event.object_type && event.metric
+          ? `${event.object_type}_${event.metric}`
+          : event.metric || event.type || 'unknown')
+    );
     const deliveryId = data.delivery_id ? String(data.delivery_id) : null;
     const actionId = data.action_id ? String(data.action_id) : null;
     const campaignId = data.campaign_id ? String(data.campaign_id) : null;

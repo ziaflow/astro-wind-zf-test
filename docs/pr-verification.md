@@ -1,0 +1,7 @@
+## Pull request verification
+
+For main and feature/kairo-redesign targets, GitHub Actions emits one verification workflow. Its stable aggregate job is `check`. It validates the outcome of each selected job and runs the repository checks and routing tests. Documentation-only changes under docs (Markdown) and the root README skip the heavy jobs. Recognized content, redirect and Clarity paths select relevant suites. Everything else runs the full set, including shared configuration, dependencies, deletions, renames and unavailable comparisons. Main pushes always select everything. Production schedules are independent.
+
+Check names are route, build, test (Playwright), content, regression (routing), editorial, contact, reporting-security, parser (Clarity), and check. Skipped jobs may still appear in the checks view. Workflow records and jobs are different counts; total runner time depends on the changes.
+
+Before merge, a maintainer should verify all required contexts and required-workflow rules on main. The public effective rules listed no required statuses; the classic protection endpoint requires authenticated access. For a single required core status, select the GitHub Actions app's check context and retire any requirements tied to replaced workflow files or the previous reporting regression context. Review the draft PR checks before changing requirements. This PR changes no repository settings.

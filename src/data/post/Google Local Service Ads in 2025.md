@@ -16,7 +16,7 @@ metadata:
 
 ## Why Google Local Service Ads Matter in 2026
 
-Google Local Service Ads (LSAs) sit at the very top of local search results, fundamentally transforming how service-based businesses connect with high-intent customers. Unique features like pay-per-lead pricing, Google-verified trust signals, and response-time ranking weights have created a major shift from traditional PPC. In 2026, LSAs consistently outperform standard search ads when paired with sub-minute lead follow-up and active review management.
+Google Local Service Ads (LSAs) charge per lead. With paid search ads, you pay for clicks. To compare the two, track how much each channel costs per qualified inquiry and how many of those inquiries become booked jobs. Our [Phoenix PPC management example](/services/ppc#process-heading) shows how an AC repair company could use call outcomes to adjust its budget.
 
 <div class="my-8 rounded-2xl border border-line bg-ink-2 p-6">
   <p class="font-display text-lg font-bold text-bone">Want to check your local visibility & response readiness?</p>
@@ -183,7 +183,7 @@ Google’s AI now parses structured data, reviews, and authoritative external me
 ## Real-World LSA Success Stories
 
 - **Law Firm:** Doubled qualified leads with optimized profile and rapid review boosts, achieving 21% conversion.
-- **HVAC Company:** Grew lead volume 2.5x by expanding service zones and reducing response times below 5 minutes (see our [Phoenix Commercial HVAC Lead Intake Blueprint](/phoenix-commercial-hvac-lead-intake)).
+- **HVAC Company:** Grew lead volume 2.5x by expanding service zones and reducing response times below 5 minutes (see our [Phoenix Commercial HVAC Lead Intake Blueprint](/case-studies/phoenix-commercial-hvac-lead-intake)).
 - **Dental Clinic:** Increased conversions by 43% in 90 days through automated Google review acquisition and verification badge display.
 
 ---

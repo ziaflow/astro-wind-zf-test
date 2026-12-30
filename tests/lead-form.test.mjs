@@ -4,7 +4,7 @@ import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 import ts from 'typescript';
 
-function fixture(fetchImpl) {
+function fixture(fetchImpl, trackingAllowed = true) {
   let submit,
     nextId = 0;
   const fields = { email: 'qa@example.com', name: 'Internal QA', message: 'QA request' };
@@ -25,6 +25,7 @@ function fixture(fetchImpl) {
     },
   };
   const window = {
+    __zfIsProdHost: trackingAllowed,
     location: { pathname: '/audit', origin: 'https://ziaflow.com', search: '?utm_source=qa&utm_campaign=form-test' },
   };
   const module = { exports: {} };
@@ -61,7 +62,7 @@ test('a slow response locks the button and concurrent clicks issue one request',
   assert.equal(app.button.disabled, true);
   await app.submit();
   assert.equal(calls, 1);
-  release(Response.json({ submission_id: 'receipt-1' }));
+  release(Response.json({ submission_id: 'receipt-1', duplicate: false, is_test: false }));
   await first;
   assert.equal(app.button.disabled, false);
   assert.equal(app.window.dataLayer.length, 1);
@@ -94,7 +95,7 @@ test('honeypot acknowledgments do not count as conversions', async () => {
   assert.equal(app.window.dataLayer, undefined);
 });
 test('accepted-lead analytics exclude email and message content', async () => {
-  const app = fixture(async () => Response.json({ submission_id: 'receipt-1', duplicate: false }));
+  const app = fixture(async () => Response.json({ submission_id: 'receipt-1', duplicate: false, is_test: false }));
   await app.submit();
   const event = app.window.dataLayer[0];
   assert.equal(event.event, 'generate_lead');
@@ -102,3 +103,61 @@ test('accepted-lead analytics exclude email and message content', async () => {
   assert.equal(event.email, undefined);
   assert.equal(event.message, undefined);
 });
+test('short-lead form preserves form_type short_lead, company, and service_interest', async () => {
+  let capturedBody;
+  const app = fixture(async (_url, options) => {
+    capturedBody = JSON.parse(options.body);
+    return Response.json({ submission_id: 'short-1', duplicate: false, is_test: false });
+  });
+  app.fields.form_type = 'short_lead';
+  app.fields.company = 'Phoenix AC Pro';
+  app.fields.service_interest = 'Lead Capture & Follow-Up Sprint';
+  await app.submit();
+  assert.equal(capturedBody.form_type, 'short_lead');
+  assert.equal(capturedBody.company, 'Phoenix AC Pro');
+  assert.equal(capturedBody.service_interest, 'Lead Capture & Follow-Up Sprint');
+  assert.equal(app.window.dataLayer[0].form_type, 'short_lead');
+  assert.equal(app.window.dataLayer[0].email, undefined);
+});
+
+for (const allowed of [false, null]) {
+  test(`saved inquiry succeeds without analytics when tracking gate is ${allowed}`, async () => {
+    const app = fixture(async () => Response.json({ submission_id: 'qa-receipt', duplicate: false }), allowed);
+    const events = [];
+    app.window.gtag = (...args) => events.push(args);
+    await app.submit();
+    assert.equal(events.length, 0);
+    assert.equal(app.window.dataLayer, undefined);
+    assert.equal(app.button.disabled, false);
+    assert.match(app.status.textContent, /received/);
+  });
+}
+
+test('server-marked test receipt never emits a production conversion', async () => {
+  const app = fixture(async () => Response.json({ submission_id: 'qa-receipt', duplicate: false, is_test: true }));
+  await app.submit();
+  assert.equal(app.window.dataLayer, undefined);
+  assert.match(app.status.textContent, /received/);
+});
+
+test('binding a form does not emit a lead event on page load', () => {
+  const app = fixture(async () => {
+    throw new Error('No submission expected');
+  });
+  assert.equal(app.window.dataLayer, undefined);
+});
+
+for (const telemetry of [
+  () => {
+    throw new Error('telemetry');
+  },
+  () => Promise.reject(new Error('telemetry')),
+]) {
+  test('shared lead form retains accepted success when telemetry fails', async () => {
+    const app = fixture(async () => Response.json({ submission_id: 'receipt-1', duplicate: false, is_test: false }));
+    app.window.gtag = telemetry;
+    await app.submit();
+    assert.match(app.status.textContent, /received/);
+    assert.equal(app.button.disabled, false);
+  });
+}

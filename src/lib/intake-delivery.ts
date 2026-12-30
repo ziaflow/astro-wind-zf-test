@@ -39,7 +39,12 @@ export async function deliverWithReceipt(
   let completed: DeliveryState;
   try {
     const response = await send();
-    completed = { ...claim, status: response.ok ? 'accepted' : 'failed', http_status: response.status };
+    // A provider or intermediary can fail after accepting the request; hold 5xx for reconciliation.
+    completed = {
+      ...claim,
+      status: response.ok ? 'accepted' : response.status >= 500 ? 'uncertain' : 'failed',
+      http_status: response.status,
+    };
   } catch {
     // A timeout may have happened after acceptance. Hold for reconciliation instead of duplicating email.
     completed = { ...claim, status: 'uncertain' };
@@ -62,11 +67,12 @@ export function sourcePath(data: Record<string, unknown>, referer: string | null
   return '/contact';
 }
 
-export function pipelineBatch(id: string, payload: ReceiptPayload, timestamp: string) {
+export function pipelineBatch(id: string, payload: ReceiptPayload, timestamp: string, leadId?: string) {
   const extra = (payload.extra || {}) as Record<string, unknown>;
   const name = String(payload.name || '').split(' ');
   const properties = {
     submission_id: id,
+    ...(leadId ? { lead_id: leadId } : {}),
     message: payload.message,
     service_interest: payload.service_interest,
     page_url: extra.page_url,

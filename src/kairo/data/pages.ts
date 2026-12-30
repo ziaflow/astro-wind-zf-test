@@ -38,7 +38,7 @@ export const storyPage = {
 export const pricingPage = {
   meta: {
     title: 'Engagement & Pricing',
-    description: `Transparent Sprint scopes and managed service retainers for custom web engineering, automation, and lead capture.`,
+    description: `Transparent fixed-scope Sprint pricing and managed retainers for custom Astro web engineering, local SEO, and automated CRM lead capture in Phoenix, AZ.`,
   },
   hero: {
     lines: ['Transparent scope.', 'Documented deliverables.'],
@@ -102,7 +102,7 @@ export const pricingPage = {
 export const journalPage = {
   meta: {
     title: 'Journal',
-    description: `Writing from the ${site.name} team on web engineering, lead intake automation, and conversion architecture.`,
+    description: `In-depth engineering guides, conversion playbooks, and local search strategies on modern web development and CRM automation from the ZiaFlow team.`,
   },
   hero: {
     lines: ['Notes on', 'systems & conversion.'],
@@ -115,7 +115,7 @@ export const journalPage = {
 export const aboutPage = {
   meta: {
     title: 'About ZiaFlow',
-    description: `Meet ZiaFlow in Phoenix, AZ. We build fast websites, automated lead capture, and 60-second follow-up systems that turn inquiries into booked work.`,
+    description: `ZiaFlow engineers high-converting websites, automated intake pipelines, and rapid CRM follow-up systems for Arizona service businesses. Call (602) 834-4239.`,
   },
   hero: {
     lines: ['Systems built', 'to turn inquiries', 'into booked work.'],
@@ -142,7 +142,7 @@ export const aboutPage = {
 };
 
 export const notFoundPage = {
-  meta: { title: 'Page not found', description: 'This page slipped past us.' },
+  meta: { title: '404: Page Not Found | ZiaFlow', description: "Page not found. Discover ZiaFlow's custom web development, local SEO, and automated lead capture solutions in Phoenix, AZ, or return to our homepage." },
   eyebrow: 'Error 404',
   lines: [{ text: 'This page' }, { text: 'slipped', accent: 'past us.' }],
   body: 'The page you are looking for does not exist or has been moved.',
