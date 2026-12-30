@@ -100,7 +100,7 @@ test('cron records its single-day success after persistence', async (t) => {
     assert.equal(row.date, '2026-11-02');
     assert.equal(row.sent, 8);
     assert.equal(log.mock.callCount(), 0);
-    return new Response(null, { status: 204 });
+    return new Response(null, { status: 201 });
   });
   const request = new Request('https://example.test/api/cron/sync-customerio', {
     headers: { authorization: 'Bearer test-secret' },

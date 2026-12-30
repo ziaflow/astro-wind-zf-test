@@ -131,7 +131,7 @@ async function syncMetrics(env, fetcher, log, runId, setStage) {
 
   if (rows.length > 0) {
     setStage('supabase_persistence');
-    const upsertResponse = await request(
+    await request(
       `${base}/rest/v1/metrics_customerio_daily?on_conflict=date,campaign_id`,
       {
         method: 'POST',
@@ -145,7 +145,6 @@ async function syncMetrics(env, fetcher, log, runId, setStage) {
       },
       'Customer.io metrics upsert'
     );
-    if (upsertResponse.status !== 204) await upsertResponse.json();
   }
 
   log(
