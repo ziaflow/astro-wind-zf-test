@@ -16,7 +16,7 @@ export async function run(env = process.env, fetcher = fetch, log = console.log,
   let stage = 'configuration';
 
   try {
-    await syncMetrics(env, fetcher, log, (nextStage) => {
+    await syncMetrics(env, fetcher, log, runId, (nextStage) => {
       stage = nextStage;
     });
   } catch (error) {
@@ -27,7 +27,7 @@ export async function run(env = process.env, fetcher = fetch, log = console.log,
   }
 }
 
-async function syncMetrics(env, fetcher, log, setStage) {
+async function syncMetrics(env, fetcher, log, runId, setStage) {
   async function request(url, options, stage) {
     const response = await fetcher(url, {
       ...options,
@@ -71,7 +71,7 @@ async function syncMetrics(env, fetcher, log, setStage) {
   }
 
   const startTimestamp = Math.floor(new Date(`${start}T00:00:00Z`).getTime() / 1000);
-  const endTimestamp = Date.parse(end) / 1000 + 86400;
+  const endTimestamp = Date.parse(end) / 1000 + 86400 - 1;
 
   // Fetch campaign metrics from Customer.io App API
   const metricsUrl = `https://api.customer.io/v1/campaigns/${campaignId}/metrics?version=2&res=days&tz=UTC&start=${startTimestamp}&end=${endTimestamp}`;
@@ -106,7 +106,8 @@ async function syncMetrics(env, fetcher, log, setStage) {
     throw new ValidationError('utc_window_mismatch');
   }
 
-  const dayCount = (endTimestamp - startTimestamp) / 86400;
+  // The provider includes the bucket containing the end timestamp.
+  const dayCount = (endTimestamp - startTimestamp + 1) / 86400;
   const fields = ['sent', 'delivered', 'opened', 'clicked', 'unsubscribed', 'spammed'];
   const series = responseData.metric?.series;
   for (const field of fields) {
@@ -147,7 +148,17 @@ async function syncMetrics(env, fetcher, log, setStage) {
     if (upsertResponse.status !== 204) await upsertResponse.json();
   }
 
-  log(JSON.stringify({ source: 'customerio', status: rows.length ? 'success' : 'empty', rows_written: rows.length }));
+  log(
+    JSON.stringify({
+      source: 'customerio',
+      status: 'success',
+      run_id: runId,
+      campaign_id: campaignId,
+      period_start: start,
+      period_end: end,
+      rows_written: rows.length,
+    })
+  );
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

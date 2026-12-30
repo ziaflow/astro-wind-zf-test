@@ -18,7 +18,15 @@ export const GET: APIRoute = async ({ request }) => {
   const runId = randomUUID();
   try {
     const logs: string[] = [];
-    await runCustomerIoSync(process.env, fetch, (msg: string) => logs.push(msg), runId);
+    await runCustomerIoSync(
+      process.env,
+      fetch,
+      (msg: string) => {
+        logs.push(msg);
+        console.info(msg);
+      },
+      runId
+    );
     return new Response(JSON.stringify({ success: true, logs }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
