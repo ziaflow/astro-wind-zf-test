@@ -50,6 +50,7 @@ jobs:
           node-version-file: '.nvmrc'
           cache: 'npm'
       - run: npm ci
+      - run: node --test tests/indexnow.test.mjs
       - run: npm run build:validate
 
   browser:
