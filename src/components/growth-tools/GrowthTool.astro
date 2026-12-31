@@ -451,41 +451,63 @@ const tool = getTool(slug)!;
         });
         const data = await response.json();
         if (!response.ok || !data.ok) throw new Error();
-        const win = window as unknown as {
-          dataLayer?: Record<string, unknown>[];
-          gtag?: (...args: unknown[]) => void;
-          _cio?: { identify?: (props: unknown) => void; track?: (event: string, props: unknown) => void };
-          analytics?: {
-            identify?: (idOrProps: unknown, traits?: unknown) => void;
-            track?: (event: string, props?: unknown) => void;
-          };
-        };
-        const eventProps = {
-          form_name: `growth_tool_${slug}`,
-          service_interest: tool.service,
-          email: fields.email,
-          page_path: window.location.pathname,
-        };
-        if (win.dataLayer) {
-          win.dataLayer.push({
-            event: 'form_submission',
-            ...eventProps,
-          });
-        }
-        if (typeof win.gtag === 'function') {
-          win.gtag('event', 'generate_lead', {
-            event_category: 'growth_tool',
-            event_label: slug,
-            value: 1,
-          });
-        }
-        if (win._cio && typeof win._cio.identify === 'function' && fields.email) {
-          win._cio.identify({ id: fields.email, email: fields.email, name: fields.name, company: fields.company });
-        }
-        if (win._cio && typeof win._cio.track === 'function') {
-          win._cio.track('form_submission', eventProps);
-        } else if (win.analytics && typeof win.analytics.track === 'function') {
-          win.analytics.track('form_submission', eventProps);
+        try {
+          if (
+            window.__zfIsProdHost === true &&
+            typeof data.submission_id === 'string' &&
+            data.submission_id.length > 0 &&
+            data.duplicate === false &&
+            data.is_test === false
+          ) {
+            const safelyTrack = (fn: () => unknown) => {
+              try {
+                void Promise.resolve(fn()).catch(() => {});
+              } catch {
+                /* Ignore telemetry failures. */
+              }
+            };
+
+            const win = window as unknown as {
+              dataLayer?: Record<string, unknown>[];
+              gtag?: (...args: unknown[]) => void;
+              _cio?: { identify?: (props: unknown) => void; track?: (event: string, props: unknown) => void };
+              analytics?: {
+                identify?: (idOrProps: unknown, traits?: unknown) => void;
+                track?: (event: string, props?: unknown) => void;
+              };
+            };
+            const eventProps = {
+              form_name: `growth_tool_${slug}`,
+              service_interest: tool.service,
+              page_path: window.location.pathname,
+            };
+            if (win.dataLayer) {
+              safelyTrack(() =>
+                win.dataLayer?.push({
+                  event: 'form_submission',
+                  ...eventProps,
+                })
+              );
+            }
+            if (typeof win.gtag === 'function') {
+              safelyTrack(() =>
+                win.gtag?.('event', 'generate_lead', {
+                  event_category: 'growth_tool',
+                  event_label: slug,
+                  value: 1,
+                })
+              );
+            } else if (win.dataLayer) {
+              safelyTrack(() => win.dataLayer?.push({ event: 'generate_lead', ...eventProps }));
+            }
+            if (win._cio && typeof win._cio.track === 'function') {
+              safelyTrack(() => win._cio?.track?.('form_submission', eventProps));
+            } else if (win.analytics && typeof win.analytics.track === 'function') {
+              safelyTrack(() => win.analytics?.track?.('form_submission', eventProps));
+            }
+          }
+        } catch {
+          /* Telemetry must never change a saved submission. */
         }
         output.textContent =
           data.welcome === 'accepted'
