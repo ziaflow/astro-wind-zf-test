@@ -53,7 +53,7 @@ const rootId = isInline ? undefined : 'aiSummaryFloat';
         isSide && 'ai-summary-toggle-side group',
       ]}
       data-ai-toggle
-      aria-label="Quick Intake & Ask AI about ZiaFlow"
+      aria-label="Ask AI about ZiaFlow"
       type="button"
     >
       <!-- Live indicator badge -->
@@ -109,16 +109,28 @@ const rootId = isInline ? undefined : 'aiSummaryFloat';
     </div>
 
     <div class="ai-tabs" role="tablist">
-      <button type="button" class="ai-tab active" data-ai-tab="triage" role="tab" aria-selected="true">
-        Quick Triage
-      </button>
-      <button type="button" class="ai-tab" data-ai-tab="platforms" role="tab" aria-selected="false">
+      <button type="button" class="ai-tab active" data-ai-tab="platforms" role="tab" aria-selected="true">
         Ask AI Models
       </button>
+      <button type="button" class="ai-tab" data-ai-tab="triage" role="tab" aria-selected="false"> Quick Triage </button>
     </div>
 
-    <!-- Panel 1: Instant Project Triage & Callback -->
-    <div class="ai-panel active" data-ai-panel="triage">
+    <!-- Panel 1: External AI Platforms -->
+    <div class="ai-panel active" data-ai-panel="platforms">
+      <div class="ai-summary-menu-links">
+        {
+          platforms.map(({ name, href, logo }) => (
+            <a class="ai-summary-menu-link" href={href} target="_blank" rel="noopener" data-ai-platform={name}>
+              <img src={logo} alt={name} width="28" height="28" loading="lazy" />
+              <span>Ask {name} about ZiaFlow</span>
+            </a>
+          ))
+        }
+      </div>
+    </div>
+
+    <!-- Panel 2: Instant Project Triage & Callback -->
+    <div class="ai-panel" data-ai-panel="triage">
       <p class="ai-triage-intro">Request a fast engineering callback or run an interactive diagnostic tool.</p>
       <form class="ai-triage-form" data-ai-triage-form>
         <input type="text" name="name" placeholder="Your name *" required maxlength="120" class="ai-input" />
@@ -138,20 +150,6 @@ const rootId = isInline ? undefined : 'aiSummaryFloat';
       <div class="ai-quick-actions">
         <a href="tel:+16028344239" class="ai-quick-link">📞 Call (602) 834-4239</a>
         <a href="/growth-tools" class="ai-quick-link">⚡ 5 Free Diagnostic Tools</a>
-      </div>
-    </div>
-
-    <!-- Panel 2: External AI Platforms -->
-    <div class="ai-panel" data-ai-panel="platforms">
-      <div class="ai-summary-menu-links">
-        {
-          platforms.map(({ name, href, logo }) => (
-            <a class="ai-summary-menu-link" href={href} target="_blank" rel="noopener" data-ai-platform={name}>
-              <img src={logo} alt={name} width="28" height="28" loading="lazy" />
-              <span>Ask {name} about ZiaFlow</span>
-            </a>
-          ))
-        }
       </div>
     </div>
   </div>
@@ -608,9 +606,20 @@ const rootId = isInline ? undefined : 'aiSummaryFloat';
 
       const closeMenu = () => menu.classList.remove('active');
 
+      const selectTab = (target) => {
+        tabs.forEach((tab) => {
+          const isMatch = tab.getAttribute('data-ai-tab') === target;
+          tab.classList.toggle('active', isMatch);
+          tab.setAttribute('aria-selected', String(isMatch));
+        });
+        panels.forEach((panel) => {
+          panel.classList.toggle('active', panel.getAttribute('data-ai-panel') === target);
+        });
+      };
+
       toggle.addEventListener('click', (event) => {
         event.stopPropagation();
-        menu.classList.toggle('active');
+        if (menu.classList.toggle('active')) selectTab('platforms');
       });
 
       closeBtn?.addEventListener('click', (event) => {
@@ -621,15 +630,7 @@ const rootId = isInline ? undefined : 'aiSummaryFloat';
       tabs.forEach((tab) => {
         tab.addEventListener('click', (event) => {
           event.stopPropagation();
-          const target = tab.getAttribute('data-ai-tab');
-          tabs.forEach((t) => {
-            const isMatch = t.getAttribute('data-ai-tab') === target;
-            t.classList.toggle('active', isMatch);
-            t.setAttribute('aria-selected', String(isMatch));
-          });
-          panels.forEach((p) => {
-            p.classList.toggle('active', p.getAttribute('data-ai-panel') === target);
-          });
+          selectTab(tab.getAttribute('data-ai-tab'));
         });
       });
 
