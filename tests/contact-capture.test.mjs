@@ -114,7 +114,7 @@ function load(path, imports, context = {}) {
   return module.exports;
 }
 
-function contactRoute({ configured = true, failure } = {}) {
+function contactRoute({ configured = true, failure, existing } = {}) {
   const writes = [];
   const deliveries = [];
   const result = (operation, data = null) =>
@@ -134,8 +134,14 @@ function contactRoute({ configured = true, failure } = {}) {
       return {
         insert(row) {
           writes.push(['receipt', row]);
-          return { select: () => ({ single: async () => result('receipt', { id: 'receipt-id' }) }) };
+          return {
+            select: () => ({
+              single: async () =>
+                existing ? { data: null, error: { code: '23505' } } : result('receipt', { id: 'receipt-id' }),
+            }),
+          };
         },
+        select: () => ({ eq: () => ({ single: async () => result('existing', existing) }) }),
         update(row) {
           writes.push(['status', row]);
           return { eq: async () => result('status') };
@@ -156,7 +162,7 @@ function contactRoute({ configured = true, failure } = {}) {
       '~/lib/supabase-admin': { supabaseAdmin: configured ? db : null },
       '~/utils/sentry-logger': { logger: { info() {}, warn() {}, error() {} } },
       '~/lib/intake-delivery': {
-        sourcePath: () => '/',
+        sourcePath: (data) => data.page || '/',
         async deliverWithReceipt(_store, destination) {
           deliveries.push(destination);
           return 'sent';
@@ -244,4 +250,64 @@ test('contact middleware rejects the 51st POST and returns Retry-After', async (
   assert.equal(rejected.status, 429);
   assert.equal(rejected.headers.get('retry-after'), '60');
   assert.equal(forwarded, 50);
+});
+
+for (const page of ['/', '/contact']) {
+  test(`repeated empty inquiry on ${page} is quarantined before creating a lead or delivering`, async () => {
+    const { post, writes, deliveries } = contactRoute();
+    const response = await post({ name: ' TEST ', company: ' Test Company ', message: '  ', page });
+    assert.equal(response.status, 200);
+    assert.deepEqual(
+      writes.map(([operation]) => operation),
+      ['receipt']
+    );
+    assert.equal(writes[0][1].status, 'rejected');
+    assert.equal(writes[0][1].error_detail, 'quarantine: repeated empty inquiry signature');
+    assert.equal(writes[0][1].page_submitted_from, page);
+    assert.deepEqual(deliveries, []);
+  });
+}
+
+for (const fields of [
+  { name: 'Test Person', company: 'Test Company', message: '' },
+  { name: 'Test', company: 'Test Industries', message: '' },
+  { name: 'Test', company: 'Test Company', message: 'Please send your service requirements.' },
+]) {
+  test(`nonmatching inquiry is not quarantined: ${JSON.stringify(fields)}`, async () => {
+    const { post, writes, deliveries } = contactRoute();
+    assert.equal((await post(fields)).status, 200);
+    assert.equal(writes[0][1].status, 'validated');
+    assert.deepEqual(deliveries, ['webhook']);
+  });
+}
+
+test('original incident signature is still quarantined', async () => {
+  const { post, writes, deliveries } = contactRoute();
+  assert.equal((await post({ name: ' Test   User ', phone: '+7 (999) 000-00-00' })).status, 200);
+  assert.equal(writes[0][1].status, 'rejected');
+  assert.equal(writes[0][1].error_detail, 'quarantine: incident signature');
+  assert.deepEqual(deliveries, []);
+});
+
+test('an existing polluted receipt cannot be dispatched by altering retry name or company', async () => {
+  const { post, writes, deliveries } = contactRoute({
+    existing: {
+      id: 'receipt-id',
+      status: 'persisted',
+      is_test: false,
+      page_submitted_from: '/',
+      payload: {
+        email: 'visitor@fixture.invalid',
+        name: 'Test',
+        company: 'Test Company',
+        message: '',
+      },
+    },
+  });
+  assert.equal((await post({ name: 'Different Name', company: 'Different Company' })).status, 200);
+  assert.deepEqual(
+      writes.map(([operation]) => operation),
+      ['receipt']
+    );
+  assert.deepEqual(deliveries, []);
 });

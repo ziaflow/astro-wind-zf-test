@@ -22,6 +22,13 @@ const escapeHtml = (value: unknown) =>
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const asString = (value: unknown, max: number) => (typeof value === 'string' ? value.trim().slice(0, max) : undefined);
 
+// Match only the observed repeated name/company/empty-message combination.
+const matchesRepeatedEmptyInquiry = (payload: Record<string, unknown>) =>
+  asString(payload.name, 200)?.toLowerCase() === 'test' &&
+  asString(payload.company, 200)?.toLowerCase() === 'test company' &&
+  typeof payload.message === 'string' &&
+  payload.message.trim() === '';
+
 export const POST: APIRoute = async ({ request }) => {
   try {
     let data: Record<string, unknown> = {};
@@ -140,10 +147,14 @@ export const POST: APIRoute = async ({ request }) => {
       email.endsWith('.test');
 
     let pageSubmittedFrom = sourcePath(data, request.headers.get('referer'));
-    // Incident signature: independent of the rotating email address. Keep the receipt for review.
-    const quarantine =
+    // Incident signatures: independent of the rotating email address. Keep the receipt for review.
+    const quarantineReason =
       (name || '').toLowerCase().replace(/\s+/g, ' ') === 'test user' &&
-      (phone || '').replace(/[^0-9]/g, '') === '79990000000';
+      (phone || '').replace(/[^0-9]/g, '') === '79990000000'
+        ? 'quarantine: incident signature'
+        : matchesRepeatedEmptyInquiry({ name, company, message })
+          ? 'quarantine: repeated empty inquiry signature'
+          : null;
 
     // Deduplication key: client idempotency key, else a hash of the content within a 10-minute window.
     const dedupKey = idempotencyKey
@@ -178,8 +189,8 @@ export const POST: APIRoute = async ({ request }) => {
       .from('lead_submissions')
       .insert({
         dedup_key: dedupKey,
-        status: quarantine ? 'rejected' : 'validated',
-        error_detail: quarantine ? 'quarantine: incident signature' : null,
+        status: quarantineReason ? 'rejected' : 'validated',
+        error_detail: quarantineReason,
         is_test: isTest,
         page_submitted_from: pageSubmittedFrom,
         payload: initialPayload,
@@ -233,7 +244,9 @@ export const POST: APIRoute = async ({ request }) => {
     }
 
     // Never create a lead, conversion receipt, or external delivery for a quarantined request.
-    if (quarantine) return json({ message: 'Thanks! We received your message.' }, 200);
+    if (quarantineReason || matchesRepeatedEmptyInquiry(receiptPayload)) {
+      return json({ message: 'Thanks! We received your message.' }, 200);
+    }
 
     const savedExtra = (receiptPayload.extra || {}) as Record<string, unknown>;
 
