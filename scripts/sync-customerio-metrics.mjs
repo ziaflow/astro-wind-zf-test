@@ -1,6 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 
+class ValidationError extends Error {
+  constructor(reason) {
+    super(`Customer.io metrics: ${reason}`);
+    this.reason = reason;
+  }
+}
+
 /**
  * Sync daily campaign reporting metrics from Customer.io App API to Supabase metrics_customerio_daily.
  * Deliberately server-only: requires service role key, validates non-negative counts, and performs merge upsert.
@@ -9,16 +16,18 @@ export async function run(env = process.env, fetcher = fetch, log = console.log,
   let stage = 'configuration';
 
   try {
-    await syncMetrics(env, fetcher, log, (nextStage) => {
+    await syncMetrics(env, fetcher, log, runId, (nextStage) => {
       stage = nextStage;
     });
   } catch (error) {
-    console.error(JSON.stringify({ source: 'customerio', status: 'failure', stage, run_id: runId }));
+    const event = { source: 'customerio', status: 'failure', stage, run_id: runId };
+    if (error instanceof ValidationError) event.reason = error.reason;
+    console.error(JSON.stringify(event));
     throw error;
   }
 }
 
-async function syncMetrics(env, fetcher, log, setStage) {
+async function syncMetrics(env, fetcher, log, runId, setStage) {
   async function request(url, options, stage) {
     const response = await fetcher(url, {
       ...options,
@@ -62,7 +71,7 @@ async function syncMetrics(env, fetcher, log, setStage) {
   }
 
   const startTimestamp = Math.floor(new Date(`${start}T00:00:00Z`).getTime() / 1000);
-  const endTimestamp = Date.parse(end) / 1000 + 86400;
+  const endTimestamp = Date.parse(end) / 1000 + 86400 - 1;
 
   // Fetch campaign metrics from Customer.io App API
   const metricsUrl = `https://api.customer.io/v1/campaigns/${campaignId}/metrics?version=2&res=days&tz=UTC&start=${startTimestamp}&end=${endTimestamp}`;
@@ -80,26 +89,30 @@ async function syncMetrics(env, fetcher, log, setStage) {
   );
 
   setStage('response_validation');
-  const responseData = response.status === 204 ? null : await response.json();
+  const body = await response.text();
+  if (!body.trim()) throw new ValidationError('no_content');
+  let responseData;
+  try {
+    responseData = JSON.parse(body);
+  } catch {
+    throw new ValidationError('invalid_json');
+  }
 
   // The App API reports UTC bounds as "YYYY-MM-DD HH:mm:ss +0000 UTC".
   const formatBound = (seconds) =>
     new Date(seconds * 1000).toISOString().replace('T', ' ').replace('.000Z', ' +0000 UTC');
-  if (
-    responseData?.res !== 'days' ||
-    responseData.start !== formatBound(startTimestamp) ||
-    responseData.end !== formatBound(endTimestamp)
-  ) {
-    throw new Error('Customer.io metrics: unexpected daily reporting window');
+  if (responseData?.res !== 'days') throw new ValidationError('daily_resolution_mismatch');
+  if (responseData.start !== formatBound(startTimestamp) || responseData.end !== formatBound(endTimestamp)) {
+    throw new ValidationError('utc_window_mismatch');
   }
 
-  const dayCount = (endTimestamp - startTimestamp) / 86400;
+  // The provider includes the bucket containing the end timestamp.
+  const dayCount = (endTimestamp - startTimestamp + 1) / 86400;
   const fields = ['sent', 'delivered', 'opened', 'clicked', 'unsubscribed', 'spammed'];
   const series = responseData.metric?.series;
   for (const field of fields) {
-    if (!Array.isArray(series?.[field]) || series[field].length !== dayCount) {
-      throw new Error(`Customer.io metrics: missing or misaligned ${field} series`);
-    }
+    if (!Array.isArray(series?.[field])) throw new ValidationError('missing_series');
+    if (series[field].length !== dayCount) throw new ValidationError('misaligned_series');
   }
 
   const rows = Array.from({ length: dayCount }, (_, index) => {
@@ -110,7 +123,7 @@ async function syncMetrics(env, fetcher, log, setStage) {
     };
     for (const field of fields) {
       const count = series[field][index];
-      if (!Number.isSafeInteger(count) || count < 0) throw new Error('Customer.io metrics: negative or invalid count');
+      if (!Number.isSafeInteger(count) || count < 0) throw new ValidationError('invalid_count');
       row[field] = count;
     }
     return row;
@@ -118,7 +131,7 @@ async function syncMetrics(env, fetcher, log, setStage) {
 
   if (rows.length > 0) {
     setStage('supabase_persistence');
-    const upsertResponse = await request(
+    await request(
       `${base}/rest/v1/metrics_customerio_daily?on_conflict=date,campaign_id`,
       {
         method: 'POST',
@@ -132,10 +145,19 @@ async function syncMetrics(env, fetcher, log, setStage) {
       },
       'Customer.io metrics upsert'
     );
-    if (upsertResponse.status !== 204) await upsertResponse.json();
   }
 
-  log(JSON.stringify({ source: 'customerio', status: rows.length ? 'success' : 'empty', rows_written: rows.length }));
+  log(
+    JSON.stringify({
+      source: 'customerio',
+      status: 'success',
+      run_id: runId,
+      campaign_id: campaignId,
+      period_start: start,
+      period_end: end,
+      rows_written: rows.length,
+    })
+  );
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

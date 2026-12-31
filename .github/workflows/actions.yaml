@@ -9,8 +9,40 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
+# Only supersede older runs on the same pull request; never cancel main pushes.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  route:
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.select.outputs.build }}
+      browser: ${{ steps.select.outputs.browser }}
+      content: ${{ steps.select.outputs.content }}
+      routing: ${{ steps.select.outputs.routing }}
+      editorial: ${{ steps.select.outputs.editorial }}
+      studio_lock: ${{ steps.select.outputs.studio_lock }}
+      mcp_foundry: ${{ steps.select.outputs.mcp_foundry }}
+      contact: ${{ steps.select.outputs.contact }}
+      reporting: ${{ steps.select.outputs.reporting }}
+      clarity: ${{ steps.select.outputs.clarity }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: select
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/ci-suites.mjs
   build:
+    needs: route
+    if: needs.route.outputs.build == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,11 +52,158 @@ jobs:
           node-version-file: '.nvmrc'
           cache: 'npm'
       - run: npm ci
+      - run: node --test tests/indexnow.test.mjs
       - run: npm run build:validate
 
-  check:
+  browser:
+    name: test
+    needs: route
+    if: needs.route.outputs.browser == 'true'
+    timeout-minutes: 60
     runs-on: ubuntu-latest
     steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version-file: '.nvmrc'
+        cache: 'npm'
+    - name: Install dependencies
+      run: npm ci
+    - name: Install Playwright Browsers
+      run: npx playwright install --with-deps chromium
+    - name: Run Playwright tests
+      run: npm run test:browser
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: ${{ !cancelled() }}
+      with:
+        name: playwright-report
+        path: playwright-report/
+        retention-days: 14
+
+  content:
+    name: content
+    needs: route
+    if: needs.route.outputs.content == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+      - run: npm ci
+      - run: node --test tests/content-expansion.test.mjs
+
+  routing:
+    name: regression
+    needs: route
+    if: needs.route.outputs.routing == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+      - run: npm ci
+      - run: node --test tests/redirects-and-404.test.mjs tests/analytics-isolation.test.mjs
+
+  editorial:
+    name: editorial
+    needs: route
+    if: needs.route.outputs.editorial == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: npm
+      - run: npm ci
+      - run: node --experimental-strip-types tests/sanity-editorial.test.mjs
+      - run: npm ci --legacy-peer-deps --ignore-scripts
+        working-directory: studio-gemini-blog
+      - run: node --experimental-strip-types tests/sanity-editorial-schema.test.mjs
+      - run: ../node_modules/.bin/tsc --noEmit --skipLibCheck --target ES2022 --module esnext --moduleResolution bundler schemaTypes/postType.ts schemaTypes/author.ts
+        working-directory: studio-gemini-blog
+      - name: Build synthetic Studio only for lockfile changes
+        if: needs.route.outputs.studio_lock == 'true'
+        working-directory: studio-gemini-blog
+        run: |
+          npm ls --legacy-peer-deps ajv flatted
+          fixture=$(mktemp -d "$RUNNER_TEMP/studio-fixture.XXXXXX")
+          trap 'rm -rf "$fixture"' EXIT
+          cp -a package.json tsconfig.json schemaTypes "$fixture/"
+          sed -e "s/projectId: '[^']*'/projectId: 'synthet1'/" \
+              -e "s/dataset: '[^']*'/dataset: 'synthetic'/" sanity.config.ts > "$fixture/sanity.config.ts"
+          printf '%s\n' "import {defineCliConfig} from 'sanity/cli'" \
+            "export default defineCliConfig({api: {projectId: 'synthet1', dataset: 'synthetic'}, deployment: {autoUpdates: false}})" \
+            > "$fixture/sanity.cli.ts"
+          ln -s "$PWD/node_modules" "$fixture/node_modules"
+          mkdir "$fixture/home"
+          cd "$fixture"
+          sudo -n unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- env -i \
+            PATH="$PATH" HOME="$fixture/home" CI=true SANITY_CLI_NO_TELEMETRY=1 \
+            npm run build -- --no-auto-updates --yes
+          test -s dist/index.html
+
+  contact:
+    name: contact
+    needs: route
+    if: needs.route.outputs.contact == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: npm
+      - run: npm ci
+      - run: node --test tests/contact-capture.test.mjs
+
+  reporting:
+    name: reporting-security
+    needs: route
+    if: needs.route.outputs.reporting == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: npm
+      - run: npm ci
+      - name: Verify cron authorization and sanitized metric failures
+        run: >-
+          node --test --experimental-strip-types tests/cron-auth.test.mjs
+          tests/google-cron-diagnostics.test.mjs tests/customerio-metrics-sync.test.mjs
+      - run: npm install --prefix "$RUNNER_TEMP/reporting-db-test" @electric-sql/pglite@0.5.15 --no-audit --no-fund
+      - run: node --test tests/customerio-webhook.test.mjs tests/reporting-view-access.test.mjs
+        env:
+          REPORTING_TEST_PGLITE: ${{ runner.temp }}/reporting-db-test/node_modules/@electric-sql/pglite/dist/index.js
+
+  clarity:
+    name: parser
+    needs: route
+    if: needs.route.outputs.clarity == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+      - run: node --test tests/clarity-sync.test.mjs tests/clarity-consumers.test.mjs
+
+  check:
+    needs: [route, build, browser, content, routing, editorial, contact, reporting, clarity]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require successful routing and selected suites
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          node -e 'const n=JSON.parse(process.env.RESULTS); for(const [id,job] of Object.entries(n)) { const expected=id==="route" || n.route.outputs[id]==="true" ? "success" : "skipped"; if(job.result!==expected) process.exit(1); }'
       - uses: actions/checkout@v4
       - name: Use Node.js 22
         uses: actions/setup-node@v4
@@ -33,3 +212,22 @@ jobs:
           cache: 'npm'
       - run: npm ci
       - run: npm run check
+      - run: node --test tests/ci-suites.test.mjs
+      - name: Verify passive bridge diagnostics offline
+        run: node --test tests/bridge-diagnostics.test.mjs
+      - name: Verify MCP Foundry dependencies and syntax
+        if: needs.route.outputs.mcp_foundry == 'true'
+        working-directory: mcp-foundry
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm ls --all
+          node --check src/index.js
+      - name: Run MCP Foundry synthetic compatibility checks offline
+        if: needs.route.outputs.mcp_foundry == 'true'
+        working-directory: mcp-foundry
+        run: |
+          fixture_home=$(mktemp -d "$RUNNER_TEMP/mcp-smoke.XXXXXX")
+          trap 'rm -rf "$fixture_home"' EXIT
+          sudo -n unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- env -i \
+            PATH="$PATH" HOME="$fixture_home" CI=true \
+            node --test tests/offline.test.mjs

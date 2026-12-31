@@ -60,6 +60,7 @@ export default function init() {
   forms.forEach((form) => {
     if (form.dataset.bound === 'true') return;
     form.dataset.bound = 'true';
+    form.noValidate = true;
 
     const submitBtn = $<HTMLButtonElement>('[data-short-submit]', form);
     const statusEl = $('[data-short-status]', form);
