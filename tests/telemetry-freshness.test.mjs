@@ -63,3 +63,46 @@ test('rejects invalid configuration before network access', async () => {
     /Unexpected/
   );
 });
+
+const clarityHour = 3600000;
+const clarityGrace = 15 * 60000;
+const clarityReceipt = (age) => ({ finished_at: new Date(now - age).toISOString() });
+const overSla = 'Clarity: snapshot older than 6 hours';
+const unknown = 'Clarity: freshness unknown';
+const clarityCases = [
+  ['exactly six hours', clarityReceipt(6 * clarityHour), 'within_sla', null],
+  ['just over six hours', clarityReceipt(6 * clarityHour + 1), 'awaiting_expected_collection', overSla],
+  ['one usual collection interval', clarityReceipt(12 * clarityHour), 'awaiting_expected_collection', overSla],
+  [
+    'exactly at the grace boundary',
+    clarityReceipt(12 * clarityHour + clarityGrace),
+    'awaiting_expected_collection',
+    overSla,
+  ],
+  ['overdue by one millisecond', clarityReceipt(12 * clarityHour + clarityGrace + 1), 'collection_overdue', overSla],
+  ['missing receipt', null, 'unknown', unknown],
+  ['invalid receipt', { finished_at: 'invalid' }, 'unknown', unknown],
+  ['invalid calendar date', { finished_at: '2026-02-30T00:00:00Z' }, 'unknown', unknown],
+  ['future receipt', clarityReceipt(-1), 'unknown', unknown],
+];
+
+for (const [label, receipt, status, failure] of clarityCases) {
+  test(`Clarity cadence reports ${label} without weakening the SLA`, async (t) => {
+    t.mock.method(Date, 'now', () => now);
+    const logs = t.mock.method(console, 'log', () => {});
+    const task = run(
+      {
+        SUPABASE_URL: 'https://ruhnueopjedaywiqhpgi.supabase.co',
+        SUPABASE_SERVICE_ROLE_KEY: 'test-only',
+        GA4_PROPERTY_ID: '123',
+      },
+      async (url) => Response.json(url.pathname.endsWith('/clarity_sync_runs') ? (receipt ? [receipt] : []) : [google])
+    );
+    if (failure) await assert.rejects(task, /Canonical telemetry freshness check failed/);
+    else await task;
+
+    const computed = JSON.parse(logs.mock.calls[0].arguments[0]);
+    assert.equal(computed.clarity_collection_status, status);
+    assert.deepEqual(computed.failures, failure ? [failure] : []);
+  });
+}
