@@ -138,7 +138,8 @@ export async function run(env = process.env, fetcher = fetch, log = console.log,
               throw new GoogleSyncError('GA4 report: inconsistent pagination');
             ga4RowCount = count;
             const received = data.rows?.length ?? 0;
-            if (received > 25000 || offset + received > count || (offset < count && received === 0))
+            // Reject a short nonfinal page rather than skipping unseen rows at the next fixed offset.
+            if (received !== Math.min(25000, count - offset))
               throw new GoogleSyncError('GA4 report: incomplete pagination');
           } else if (
             (data.rows !== undefined && !Array.isArray(data.rows)) ||

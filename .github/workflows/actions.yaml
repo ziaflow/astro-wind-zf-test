@@ -26,6 +26,8 @@ jobs:
       content: ${{ steps.select.outputs.content }}
       routing: ${{ steps.select.outputs.routing }}
       editorial: ${{ steps.select.outputs.editorial }}
+      studio_lock: ${{ steps.select.outputs.studio_lock }}
+      mcp_foundry: ${{ steps.select.outputs.mcp_foundry }}
       contact: ${{ steps.select.outputs.contact }}
       reporting: ${{ steps.select.outputs.reporting }}
       clarity: ${{ steps.select.outputs.clarity }}
@@ -124,6 +126,26 @@ jobs:
       - run: node --experimental-strip-types tests/sanity-editorial-schema.test.mjs
       - run: ../node_modules/.bin/tsc --noEmit --skipLibCheck --target ES2022 --module esnext --moduleResolution bundler schemaTypes/postType.ts schemaTypes/author.ts
         working-directory: studio-gemini-blog
+      - name: Build synthetic Studio only for lockfile changes
+        if: needs.route.outputs.studio_lock == 'true'
+        working-directory: studio-gemini-blog
+        run: |
+          npm ls --legacy-peer-deps ajv flatted
+          fixture=$(mktemp -d "$RUNNER_TEMP/studio-fixture.XXXXXX")
+          trap 'rm -rf "$fixture"' EXIT
+          cp -a package.json tsconfig.json schemaTypes "$fixture/"
+          sed -e "s/projectId: '[^']*'/projectId: 'synthet1'/" \
+              -e "s/dataset: '[^']*'/dataset: 'synthetic'/" sanity.config.ts > "$fixture/sanity.config.ts"
+          printf '%s\n' "import {defineCliConfig} from 'sanity/cli'" \
+            "export default defineCliConfig({api: {projectId: 'synthet1', dataset: 'synthetic'}, deployment: {autoUpdates: false}})" \
+            > "$fixture/sanity.cli.ts"
+          ln -s "$PWD/node_modules" "$fixture/node_modules"
+          mkdir "$fixture/home"
+          cd "$fixture"
+          sudo -n unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- env -i \
+            PATH="$PATH" HOME="$fixture/home" CI=true SANITY_CLI_NO_TELEMETRY=1 \
+            npm run build -- --no-auto-updates --yes
+          test -s dist/index.html
 
   contact:
     name: contact
@@ -151,6 +173,10 @@ jobs:
           node-version-file: '.nvmrc'
           cache: npm
       - run: npm ci
+      - name: Verify cron authorization and sanitized metric failures
+        run: >-
+          node --test --experimental-strip-types tests/cron-auth.test.mjs
+          tests/google-cron-diagnostics.test.mjs tests/customerio-metrics-sync.test.mjs
       - run: npm install --prefix "$RUNNER_TEMP/reporting-db-test" @electric-sql/pglite@0.5.15 --no-audit --no-fund
       - run: node --test tests/customerio-webhook.test.mjs tests/reporting-view-access.test.mjs
         env:
@@ -189,3 +215,19 @@ jobs:
       - run: node --test tests/ci-suites.test.mjs
       - name: Verify passive bridge diagnostics offline
         run: node --test tests/bridge-diagnostics.test.mjs
+      - name: Verify MCP Foundry dependencies and syntax
+        if: needs.route.outputs.mcp_foundry == 'true'
+        working-directory: mcp-foundry
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm ls --all
+          node --check src/index.js
+      - name: Run MCP Foundry synthetic compatibility checks offline
+        if: needs.route.outputs.mcp_foundry == 'true'
+        working-directory: mcp-foundry
+        run: |
+          fixture_home=$(mktemp -d "$RUNNER_TEMP/mcp-smoke.XXXXXX")
+          trap 'rm -rf "$fixture_home"' EXIT
+          sudo -n unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- env -i \
+            PATH="$PATH" HOME="$fixture_home" CI=true \
+            node --test tests/offline.test.mjs
