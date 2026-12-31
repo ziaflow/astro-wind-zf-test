@@ -5,98 +5,69 @@ export const prerender = true;
 ---
 
 <KairoServicePage
-  title="Marketing Automation Phoenix | Lead Capture & CRM Routing | ZiaFlow"
-  description="Connect lead intake, CRM routing and follow-up for Phoenix and Arizona service businesses. Discuss a scoped automation project with ZiaFlow."
+  title="Missed Call & After-Hours Follow-Up for Phoenix Home Services | ZiaFlow"
+  description="Give missed calls and after-hours service requests a callback owner. ZiaFlow sets up and tests lead follow-up for Phoenix-area home service teams."
   url="https://ziaflow.com/services/automation"
-  eyebrow="Purchasable Fixed Scope · Lead Capture & Follow-Up Sprint"
-  heroLines={['Phoenix marketing automation.', 'Accountable lead follow-up.']}
-  heroIntro="ZiaFlow implements marketing and CRM automation for Phoenix and Arizona service businesses. Our Lead Capture & Follow-Up Sprint connects agreed inquiry channels, CRM records, permitted acknowledgements, and staff ownership. We test the handoffs and provide an operator runbook so your team can follow each accepted inquiry through to a known status."
-  deliverablesTitle="The Fixed-Scope Lead Capture & Follow-Up Sprint."
-  deliverablesIntro="A defined engagement for Arizona service businesses wanting reliable intake across agreed sources, clear staff ownership, and tested recovery procedures."
+  eyebrow="Lead Capture & Follow-Up Sprint"
+  heroLines={['Missed calls and after-hours requests.', 'A callback plan for Phoenix home service teams.']}
+  heroIntro="When your crew is on a job or the office is closed, who picks up the next callback? ZiaFlow sets up a workflow that turns supported missed-call records and after-hours web inquiries into follow-up tasks. Your team sees who called, what details are available, and who owns the next step."
+  deliverablesTitle="What your office gets"
+  deliverablesIntro="We scope up to three inquiry sources with your team. We start by checking what your phone system or website records and where your office already manages callbacks."
   deliverables={[
     {
-      title: 'Inquiry Source Audit & Boundary Map',
-      tag: 'Scoping',
-      description:
-        'Audit of up to 3 agreed inquiry sources (e.g., website contact form, primary call-tracking line, or Google Local Service Ads endpoint) to identify failure points.',
-    },
-    {
-      title: 'Tested Capture & Receipt Logging',
+      title: 'A record of the inquiry',
       tag: 'Capture',
       description:
-        'Server-side validation, spam protection, and database receipt persistence (Supabase) with failure alerting so your team knows immediately if a webhook fails.',
+        'Keep the source, time, available contact details, and any service request together so the person returning the call has context.',
     },
     {
-      title: 'Prompt Prospect Acknowledgement',
-      tag: 'Customer Experience',
-      description:
-        'Permitted confirmation email or SMS sent promptly upon receipt, setting realistic expectations on business hours and when a team member will reach out.',
-    },
-    {
-      title: 'Internal Staff Alerting & Ownership',
+      title: 'A callback owner and next step',
       tag: 'Handoff',
       description:
-        'Internal email and text notifications routed directly to the accountable staff member with prospect details, inquiry source, and assigned next action.',
+        'Route the inquiry to the person your office designates. Where the channel and customer permissions allow, a receipt can explain your office hours and how follow-up works.',
     },
     {
-      title: 'Supported CRM & Intake Connection',
-      tag: 'Integration',
+      title: 'A way to recover missed handoffs',
+      tag: 'Handover',
       description:
-        'Connection into your existing supported CRM or dispatch software (HubSpot, GoHighLevel, or Customer.io) via standard webhooks and documented API contracts.',
-    },
-    {
-      title: 'Plain-English Operator Runbook & Handover',
-      tag: 'Runbook',
-      description:
-        'Clear documentation covering daily inquiry triage, exception handling, manual recovery steps, and agreed client responsibilities.',
+        'We test the agreed route and give your staff instructions for finding failed handoffs, checking the original inquiry, and assigning a callback manually.',
     },
   ]}
   processSteps={[
     {
-      step: 'Step 1 · Audit & Access',
-      title: 'Inquiry Path Mapping',
+      step: 'Illustrative sequence · 1',
+      title: 'A homeowner calls after closing',
       description:
-        'We inventory agreed forms and endpoints, confirm client administrative access, and map existing failure points and notification delays.',
+        'A Phoenix plumbing office misses a call about a leaking faucet. In this example, its phone system provides the missed-call time and a callback number.',
     },
     {
-      step: 'Step 2 · Implementation',
-      title: 'Capture & Routing Setup',
+      step: 'Illustrative sequence · 2',
+      title: 'The office gets a callback task',
       description:
-        'We implement server-side receipt logging, connect CRM/email webhooks, and configure internal alert templates.',
+        'The workflow records the call and assigns it to the office coordinator. If the homeowner left a message, the coordinator can review it before calling back.',
     },
     {
-      step: 'Step 3 · Verification',
-      title: 'End-to-End Test Journey',
+      step: 'Illustrative sequence · 3',
+      title: 'A person follows up',
       description:
-        'We run labeled test inquiries across mobile and desktop to verify capture, alert delivery, duplicate handling, and database receipts.',
-    },
-    {
-      step: 'Step 4 · Handover & Stabilization',
-      title: 'Runbook Walkthrough',
-      description:
-        'We train your designated operator on the runbook, review manual recovery procedures, and monitor the live intake queue during initial stabilization.',
+        'During office hours, the coordinator calls the homeowner, checks availability, and records the outcome. If another call is needed, the task stays open with a named owner.',
     },
   ]}
   faqs={[
     {
-      question: 'Which inquiry sources are included in the Sprint?',
+      question: 'Can we use our current phone number and intake system?',
       answer:
-        'The standard Sprint includes up to three agreed inquiry sources—typically your primary website form, main call-tracking number, and a secondary form or ad endpoint. Additional custom integrations or legacy systems are scoped separately.',
+        'We check whether your current setup provides missed-call records, usable contact details, and a supported way to create a task. We agree on the sources and handoff before implementation.',
     },
     {
-      question: 'Does ZiaFlow guarantee that every inquiry turns into a booked job?',
+      question: 'Who answers the customer and schedules the work?',
       answer:
-        'No. Final booking depends on your service pricing, schedule availability, customer fit, and team follow-through. Our commitment is operational: for every agreed source, each accepted inquiry is captured, assigned an accountable owner, given a clear next action, and tracked to a known status.',
+        'Your staff handles callbacks, urgent requests, dispatch, and booking decisions. The sprint gives staff a record to work from and a way to track follow-up.',
     },
     {
-      question: 'What are the client responsibilities during the Sprint?',
+      question: 'What should we bring to a scoping call?',
       answer:
-        'Clients provide timely administrative access to their website hosting, domain DNS, and CRM/intake software, designate a primary staff owner for inquiry triage, and participate in the kickoff audit and runbook handover.',
-    },
-    {
-      question: 'What is excluded from the Sprint scope?',
-      answer:
-        'The Sprint focuses strictly on inquiry capture, routing, and operational follow-up. It excludes ongoing paid ad spend, third-party software subscription fees (e.g., Twilio, CRM plans), custom mobile app development, and outbound cold outreach campaigns.',
+        'Bring an example of a missed call or after-hours form inquiry, your office hours, and the steps your team takes today. Identify who should own the callback and where they check for new work.',
     },
   ]}
   relatedLinks={[

@@ -189,40 +189,38 @@ if (!useNodemailer && !resolvedAccessKey) {
             resultEl.textContent = data.message || successMessage || 'Thank you!';
             resultEl.classList.add('text-green-500');
 
-            // Customer.io Lead Identification & Trigger Event
+            // Only this site's persisted receipt can authorize a lead event.
             try {
-              const parsedEntries = Object.fromEntries(formData.entries());
-              const userEmail = parsedEntries.email;
-              const userName = parsedEntries.name || '';
-              const [firstName, ...restName] = String(userName).split(' ');
-              const lastName = restName.join(' ');
+              if (
+                actionUrl === '/api/contact' &&
+                window.__zfIsProdHost === true &&
+                typeof data.submission_id === 'string' &&
+                data.submission_id.length > 0 &&
+                data.duplicate === false &&
+                data.is_test === false
+              ) {
+                const safelyTrack = (fn) => {
+                  try {
+                    void Promise.resolve(fn()).catch(() => {});
+                  } catch {
+                    /* Ignore telemetry failures. */
+                  }
+                };
 
-              if (userEmail) {
-                const cioTraits = {
-                  id: userEmail,
-                  email: userEmail,
-                  first_name: firstName || undefined,
-                  last_name: lastName || undefined,
-                  phone: parsedEntries.phone || undefined,
-                  service_interest: parsedEntries.service_interest || undefined,
-                  created_at: Math.floor(Date.now() / 1000),
-                };
-                const cioProps = {
-                  message: parsedEntries.message || '',
-                  page_url: window.location.href,
-                  service_interest: parsedEntries.service_interest || '',
-                  phone: parsedEntries.phone || '',
-                };
-                if (window.analytics && typeof window.analytics.identify === 'function') {
-                  window.analytics.identify(userEmail, cioTraits);
-                  window.analytics.track('contact_form_submitted', cioProps);
-                } else if (window._cio && typeof window._cio.identify === 'function') {
-                  window._cio.identify(cioTraits);
-                  window._cio.track('contact_form_submitted', cioProps);
+                const properties = { form_name: 'contact_form', page_path: window.location.pathname };
+                if (typeof window.gtag === 'function') {
+                  safelyTrack(() => window.gtag('event', 'generate_lead', properties));
+                } else if (window.dataLayer) {
+                  safelyTrack(() => window.dataLayer.push({ event: 'generate_lead', ...properties }));
+                }
+                if (window.analytics && typeof window.analytics.track === 'function') {
+                  safelyTrack(() => window.analytics.track('contact_form_submitted', properties));
+                } else if (window._cio && typeof window._cio.track === 'function') {
+                  safelyTrack(() => window._cio.track('contact_form_submitted', properties));
                 }
               }
-            } catch (cioErr) {
-              console.warn('Customer.io client dispatch note:', cioErr);
+            } catch {
+              /* Telemetry must never change a saved submission. */
             }
 
             delete form.dataset.idempotencyKey;

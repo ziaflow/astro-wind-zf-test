@@ -7,6 +7,7 @@ export default function init() {
   const toggle = $<HTMLButtonElement>('[data-menu-toggle]');
   if (!menu || !toggle) return;
   const root = document.documentElement;
+  const nav = $('[data-nav]');
   const links = $$('[data-menu-link]', menu);
   const meta = $('[data-menu-meta]', menu);
   const images = $$('[data-menu-image]', menu);
@@ -24,7 +25,13 @@ export default function init() {
     toggle.setAttribute('aria-expanded', String(open));
     toggle.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
     menu.setAttribute('aria-hidden', String(!open));
-    if (open) root.dataset.menuOpen = '';
+    if (open) {
+      root.dataset.menuOpen = '';
+      if (nav) {
+        gsap.killTweensOf(nav);
+        gsap.set(nav, { yPercent: 0 });
+      }
+    }
     else delete root.dataset.menuOpen;
     const lenis = getLenis();
     if (open) lenis?.stop();

@@ -11,52 +11,59 @@ export const prerender = true;
   eyebrow="Paid Search Engineering · Google & Microsoft Ads"
   heroLines={['Phoenix PPC management.', 'Connect ads to inquiries.']}
   heroIntro="ZiaFlow helps Phoenix service businesses plan and manage Google and Microsoft search campaigns, connect relevant landing pages, and assess the inquiry tracking needed to evaluate performance."
+  deliverablesTitle="What Phoenix PPC management includes"
+  deliverablesIntro="We start with the jobs you want, the neighborhoods you cover and the calls your team can take. Those decisions guide which searches to bid on and where to spend your budget."
   deliverables={[
     {
-      title: 'Exact-Intent Commercial Keyword Architecture',
+      title: 'Search terms and service areas',
       tag: 'Targeting',
       description:
-        'Tightly themed ad groups targeting high-intent Phoenix buyers ("emergency repair", "quote", "near me") backed by aggressive negative-keyword lists.',
+        'We group searches by service, target the areas your team covers and exclude searches for jobs, parts or DIY instructions when you only sell repairs.',
     },
     {
-      title: 'Dedicated Fast Astro Landing Pages',
+      title: 'Landing pages for each service',
       tag: 'Quality Score',
       description:
-        'Custom landing pages that load quickly on mobile, lifting Google Ads Quality Scores and lowering your cost per click.',
+        'We match the page to the ad and check that mobile visitors can confirm coverage, call your team or request a quote.',
     },
     {
-      title: 'Server-Verified Offline Conversion Tracking',
+      title: 'Qualified inquiry tracking',
       tag: 'Attribution',
       description:
-        'Feeding only validated, non-spam database leads back into Google Ads so Smart Bidding optimizes for real customers instead of bots.',
+        'We agree on what counts as a qualified inquiry and check which call and form outcomes can be matched to an ad. We report booked jobs separately.',
     },
     {
-      title: 'Immediate Lead Dispatch & Call Tracking',
+      title: 'Call follow-up',
       tag: 'Speed-to-Lead',
       description:
-        'Every paid click that calls or submits a form triggers immediate alerts so your team can follow up right away.',
+        'We check who receives new inquiries, how missed calls get assigned and where your team records the outcome.',
     },
   ]}
+  processTitle="Example campaign for a Phoenix AC repair company"
   processSteps={[
     {
-      step: 'Step 1 · Audit',
-      title: 'Wasted Spend Analysis',
-      description: 'We inspect search terms, negative keywords, conversion actions, and landing page speed.',
+      step: 'Step 1 · Coverage',
+      title: 'Set the dispatch area',
+      description:
+        'Suppose the crew covers Phoenix daily but only takes Scottsdale jobs on weekdays. Give Scottsdale its own campaign and pause it on weekends.',
     },
     {
-      step: 'Step 2 · Build',
-      title: 'Landing Page & Campaign Setup',
-      description: 'We launch high-converting landing pages wired to `/api/contact` and call tracking.',
+      step: 'Step 2 · Search',
+      title: 'Match the repair request',
+      description:
+        'Send people searching for “same-day AC repair Phoenix” to a repair page with service hours and a phone number. Exclude searches for replacement parts.',
     },
     {
-      step: 'Step 3 · Filter',
-      title: 'Negative Keyword & Bot Guard',
-      description: 'We strip out informational clicks, competitor job-seekers, and spam form fills.',
+      step: 'Step 3 · Calls',
+      title: 'Check each call against the job criteria',
+      description:
+        'The dispatcher records the campaign, ZIP code and repair request. Count a new in-area repair request once, even if the customer calls twice. Mark whether the job was booked.',
     },
     {
-      step: 'Step 4 · Scale',
-      title: 'Cost-Per-Qualified-Inquiry Tuning',
-      description: 'We allocate budget strictly to the ad groups and territories producing qualified inquiries.',
+      step: 'Step 4 · Budget',
+      title: 'Compare cost per qualified call',
+      description:
+        'If Phoenix spends $600 for 12 qualified calls and Scottsdale spends $300 for four, that’s $50 versus $75 per call. If booking rates and job values are similar and Phoenix has capacity, test shifting $50 to Phoenix and review the next bookings.',
     },
   ]}
   faqs={[
