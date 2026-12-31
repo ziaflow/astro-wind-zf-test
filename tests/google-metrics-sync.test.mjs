@@ -215,3 +215,81 @@ test('malformed, partial and invalid responses cannot create receipts for the af
     assert.ok(!receipts.includes(source));
   }
 });
+
+test('a short nonfinal GA4 page cannot skip a range and certify incomplete coverage', async () => {
+  const writes = [];
+  const offsets = [];
+  const row = (page) => ({
+    dimensionValues: [{ value: page }],
+    metricValues: ['4', '5', '1', '0.2', '80'].map((value) => ({ value })),
+  });
+  await assert.rejects(
+    run(
+      env,
+      async (url, options) => {
+        if (url.includes('oauth2')) return json({ access_token: 'token' });
+        if (url.includes('analyticsdata')) {
+          const { offset } = JSON.parse(options.body);
+          offsets.push(offset);
+          return json({
+            kind: 'analyticsData#runReport',
+            rowCount: 25001,
+            rows: [row(offset === 0 ? '/first' : '/last')],
+          });
+        }
+        if (url.includes('webmasters')) return json({ responseAggregationType: 'byPage' });
+        writes.push({ url, body: JSON.parse(options.body) });
+        return new Response(null, { status: 201 });
+      },
+      () => {}
+    ),
+    /sync failed/
+  );
+  assert.deepEqual(offsets, [0]);
+  assert.ok(!writes.some(({ url }) => url.includes('metrics_ga4_daily')));
+  assert.deepEqual(
+    writes.filter(({ url }) => url.includes('google_ingestion_receipts')).map(({ body }) => body[0].source),
+    ['gsc']
+  );
+});
+
+test('complete GA4 page boundaries write every unique row once before certifying coverage', async () => {
+  const offsets = [];
+  const paths = new Set();
+  const receipts = [];
+  await run(
+    env,
+    async (url, options) => {
+      if (url.includes('oauth2')) return json({ access_token: 'token' });
+      if (url.includes('analyticsdata')) {
+        const { offset } = JSON.parse(options.body);
+        offsets.push(offset);
+        assert.ok(offset === 0 || offset === 25000);
+        return json({
+          kind: 'analyticsData#runReport',
+          rowCount: 25001,
+          rows: Array.from({ length: offset === 0 ? 25000 : 1 }, (_, index) => ({
+            dimensionValues: [{ value: '/fixture-' + (offset + index) }],
+            metricValues: ['1', '2', '0', '0.2', '4'].map((value) => ({ value })),
+          })),
+        });
+      }
+      if (url.includes('webmasters')) return json({ responseAggregationType: 'byPage' });
+      const body = JSON.parse(options.body);
+      if (url.includes('metrics_ga4_daily')) {
+        for (const row of body) {
+          assert.ok(!paths.has(row.page_path));
+          paths.add(row.page_path);
+        }
+      } else if (url.includes('google_ingestion_receipts')) {
+        if (body[0].source === 'ga4') assert.equal(paths.size, 25001);
+        receipts.push(body[0].source);
+      }
+      return new Response(null, { status: 201 });
+    },
+    () => {}
+  );
+  assert.deepEqual(offsets, [0, 25000]);
+  assert.equal(paths.size, 25001);
+  assert.deepEqual(receipts, ['ga4', 'gsc']);
+});

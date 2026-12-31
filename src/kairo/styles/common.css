@@ -208,6 +208,14 @@ body::after {
   }
 }
 
+[data-menu-open] {
+  overflow: hidden;
+}
+
+[data-menu-open] [data-nav] {
+  background: var(--color-ink);
+}
+
 [data-menu-open] [data-menu-line]:first-child {
   translate: 0 5.5px;
   rotate: 45deg;
