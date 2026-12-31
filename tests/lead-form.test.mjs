@@ -62,7 +62,7 @@ test('a slow response locks the button and concurrent clicks issue one request',
   assert.equal(app.button.disabled, true);
   await app.submit();
   assert.equal(calls, 1);
-  release(Response.json({ submission_id: 'receipt-1' }));
+  release(Response.json({ submission_id: 'receipt-1', duplicate: false, is_test: false }));
   await first;
   assert.equal(app.button.disabled, false);
   assert.equal(app.window.dataLayer.length, 1);
@@ -95,7 +95,7 @@ test('honeypot acknowledgments do not count as conversions', async () => {
   assert.equal(app.window.dataLayer, undefined);
 });
 test('accepted-lead analytics exclude email and message content', async () => {
-  const app = fixture(async () => Response.json({ submission_id: 'receipt-1', duplicate: false }));
+  const app = fixture(async () => Response.json({ submission_id: 'receipt-1', duplicate: false, is_test: false }));
   await app.submit();
   const event = app.window.dataLayer[0];
   assert.equal(event.event, 'generate_lead');
@@ -107,7 +107,7 @@ test('short-lead form preserves form_type short_lead, company, and service_inter
   let capturedBody;
   const app = fixture(async (_url, options) => {
     capturedBody = JSON.parse(options.body);
-    return Response.json({ submission_id: 'short-1', duplicate: false });
+    return Response.json({ submission_id: 'short-1', duplicate: false, is_test: false });
   });
   app.fields.form_type = 'short_lead';
   app.fields.company = 'Phoenix AC Pro';
@@ -146,3 +146,18 @@ test('binding a form does not emit a lead event on page load', () => {
   });
   assert.equal(app.window.dataLayer, undefined);
 });
+
+for (const telemetry of [
+  () => {
+    throw new Error('telemetry');
+  },
+  () => Promise.reject(new Error('telemetry')),
+]) {
+  test('shared lead form retains accepted success when telemetry fails', async () => {
+    const app = fixture(async () => Response.json({ submission_id: 'receipt-1', duplicate: false, is_test: false }));
+    app.window.gtag = telemetry;
+    await app.submit();
+    assert.match(app.status.textContent, /received/);
+    assert.equal(app.button.disabled, false);
+  });
+}

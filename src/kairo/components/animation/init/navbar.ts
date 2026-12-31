@@ -57,7 +57,7 @@ export default function init() {
     start: 0,
     end: 'max',
     onUpdate: (self) => {
-      const shouldHide = self.direction === 1 && self.scroll() > 240 && !document.documentElement.dataset.menuOpen;
+      const shouldHide = self.direction === 1 && self.scroll() > 240 && !document.documentElement.hasAttribute('data-menu-open');
       if (shouldHide === hidden) return;
       hidden = shouldHide;
       gsap.to(nav, {
