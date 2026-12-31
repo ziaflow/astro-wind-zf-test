@@ -176,10 +176,14 @@ async function syncBingWebmaster(env = process.env, fetcher = fetch) {
   console.log('\n--- 3. Bing Webmaster Tools Sync ---');
   if (!BING_WEBMASTER_API_KEY || !SUPABASE_URL || !SUPABASE_KEY) {
     console.warn('⚠️ Missing BING_WEBMASTER_API_KEY or Supabase credentials. Skipping Bing Webmaster sync.');
-    results.bing.details = !BING_WEBMASTER_API_KEY ? 'Missing BING_WEBMASTER_API_KEY' : 'Missing Supabase credentials';
-    return;
+    results.bing = {
+      status: 'skipped',
+      details: !BING_WEBMASTER_API_KEY ? 'Missing BING_WEBMASTER_API_KEY' : 'Missing Supabase credentials',
+    };
+    return results.bing;
   }
 
+  let stage = 'provider';
   try {
     const encodedSite = encodeURIComponent(BING_SITE_URL);
     const encodedKey = encodeURIComponent(BING_WEBMASTER_API_KEY);
@@ -201,12 +205,25 @@ async function syncBingWebmaster(env = process.env, fetcher = fetch) {
 
     const queryJson = await queryRes.json();
     const pageJson = await pageRes.json();
-    const queryRows = Array.isArray(queryJson?.d) ? queryJson.d : [];
-    const pageRows = Array.isArray(pageJson?.d) ? pageJson.d : [];
+    if (!Array.isArray(queryJson?.d) || !Array.isArray(pageJson?.d)) throw new Error('Bing dimension response invalid');
+    const queryRows = queryJson.d;
+    const pageRows = pageJson.d;
+    const sourceRange = (dates) => {
+      const sorted = [...dates].filter(Boolean).sort();
+      return sorted.length ? { start: sorted[0], end: sorted.at(-1), dates: new Set(sorted).size } : null;
+    };
+    const queryDates = queryRows.map((row) => parseBingDate(row?.Date, null));
+    const pageDates = pageRows.map((row) => parseBingDate(row?.Date, null));
+    if ([...queryDates, ...pageDates].includes(null)) throw new Error('Bing dimension date invalid');
+    const sourceRanges = {
+      query: sourceRange(queryDates),
+      page: sourceRange(pageDates),
+      rank: sourceRange(siteDaily.keys()),
+    };
 
     const deduped = new Map();
     for (const item of queryRows) {
-      const date = parseBingDate(item.Date);
+      const date = parseBingDate(item.Date, null);
       const query = String(item.Query || '').trim();
       const row = {
         date,
@@ -219,7 +236,7 @@ async function syncBingWebmaster(env = process.env, fetcher = fetch) {
       deduped.set(`${date}::*::${query}`, row);
     }
     for (const item of pageRows) {
-      const date = parseBingDate(item.Date);
+      const date = parseBingDate(item.Date, null);
       const pagePath = parseUrlPath(item.Query || item.Url || '/');
       const row = {
         date,
@@ -241,6 +258,7 @@ async function syncBingWebmaster(env = process.env, fetcher = fetch) {
       Prefer: 'resolution=merge-duplicates,return=minimal',
     };
 
+    stage = 'daily_persistence';
     for (let i = 0; i < rows.length; i += 500) {
       const upsertRes = await fetcher(`${base}/rest/v1/metrics_bing_daily?on_conflict=date,page_path,query`, {
         method: 'POST',
@@ -248,7 +266,7 @@ async function syncBingWebmaster(env = process.env, fetcher = fetch) {
         body: JSON.stringify(rows.slice(i, i + 500)),
       });
       if (!upsertRes.ok) {
-        throw new Error(`Supabase metrics_bing_daily upsert HTTP ${upsertRes.status}: ${await upsertRes.text()}`);
+        throw new Error(`Supabase metrics_bing_daily upsert HTTP ${upsertRes.status}`);
       }
     }
 
@@ -274,6 +292,7 @@ async function syncBingWebmaster(env = process.env, fetcher = fetch) {
         console.warn('⚠️ Bing site totals unavailable for the full reporting period. Reporting dimension breakdowns.');
       }
 
+      stage = 'snapshot_persistence';
       const snapRes = await fetcher(
         `${base}/rest/v1/analytics_source_snapshots?on_conflict=source,property,period_start,period_end,grain`,
         {
@@ -294,7 +313,7 @@ async function syncBingWebmaster(env = process.env, fetcher = fetch) {
         }
       );
       if (!snapRes.ok) {
-        console.warn(`⚠️ Could not record Bing snapshot in analytics_source_snapshots: HTTP ${snapRes.status}`);
+        throw new Error(`Supabase Bing snapshot HTTP ${snapRes.status}`);
       }
     }
 
@@ -302,13 +321,21 @@ async function syncBingWebmaster(env = process.env, fetcher = fetch) {
     results.bing = {
       status: 'success',
       rows_written: rows.length,
+      source_ranges: sourceRanges,
       ...(periodStart && { period_start: periodStart, period_end: periodEnd }),
       ...payload,
     };
     return results.bing;
   } catch (err) {
-    console.error('❌ Bing Webmaster sync failed:', err.message);
-    results.bing = { status: 'failed', error: err.message };
+    const safeError =
+      /^(Bing (GetQueryStats|GetPageStats) HTTP \d{3}|Bing dimension (response|date) invalid|Supabase (metrics_bing_daily upsert|Bing snapshot) HTTP \d{3})$/.test(
+        err?.message ?? ''
+      )
+        ? err.message
+        : 'request_or_processing_failed';
+    console.error('❌ Bing Webmaster sync failed:', stage, safeError);
+    results.bing = { status: 'failed', stage, error: safeError };
+    return results.bing;
   }
 }
 
