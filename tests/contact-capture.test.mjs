@@ -306,8 +306,8 @@ test('an existing polluted receipt cannot be dispatched by altering retry name o
   });
   assert.equal((await post({ name: 'Different Name', company: 'Different Company' })).status, 200);
   assert.deepEqual(
-      writes.map(([operation]) => operation),
-      ['receipt']
-    );
+    writes.map(([operation]) => operation),
+    ['receipt']
+  );
   assert.deepEqual(deliveries, []);
 });
