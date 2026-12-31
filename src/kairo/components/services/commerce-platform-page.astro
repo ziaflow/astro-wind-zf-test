@@ -1,0 +1,81 @@
+---
+import Layout from '@/layouts/layout.astro';
+import Button from '@/components/shared/ui/button.astro';
+import { commercePlatforms, type CommercePlatformSlug } from '~/data/commerce-platforms';
+
+interface Props { slug: CommercePlatformSlug }
+const { slug } = Astro.props;
+const page = commercePlatforms[slug];
+const canonical = new URL('/services/' + slug, Astro.site).toString();
+const schema = {
+  '@context': 'https://schema.org',
+  '@type': 'Service',
+  name: page.name + ' development',
+  description: page.description,
+  url: canonical,
+  provider: { '@type': 'Organization', name: 'ZiaFlow', url: 'https://ziaflow.com' },
+  areaServed: { '@type': 'City', name: 'Phoenix' },
+};
+const related = page.related;
+---
+<Layout title={page.title} description={page.description} metadata={{ canonical }}>
+  <script slot="head" is:inline type="application/ld+json" set:html={JSON.stringify(schema)} />
+  <section class="shell pt-32 pb-14 md:pt-44 md:pb-20">
+    <nav aria-label="Breadcrumb" class="font-mono text-xs text-mute">
+      <a href="/services/ecommerce" class="hover:text-bone focus-visible:outline focus-visible:outline-2">Ecommerce services</a>
+      <span aria-hidden="true" class="mx-2">/</span>
+      <span aria-current="page">{page.name}</span>
+    </nav>
+    <div class="mt-9 grid gap-8 border-b border-line pb-12 lg:grid-cols-12 lg:items-end lg:gap-12">
+      <div class="lg:col-span-8">
+        <p class="font-mono text-label uppercase text-signal">{page.name} development · Phoenix, Arizona</p>
+        <h1 class="mt-5 max-w-[17ch] break-words font-display text-[clamp(2.7rem,6.5vw,6rem)] font-extrabold leading-[0.95] tracking-[-0.05em] text-bone">
+          {page.headline} <span class="block text-signal">{page.accent}</span>
+        </h1>
+      </div>
+      <p class="max-w-[45ch] text-lead leading-relaxed text-mute lg:col-span-4">{page.intro}</p>
+    </div>
+    <div class="mt-8">
+      <Button label={page.cta} href="/contact" magnetic={false} class="min-h-11 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4" />
+    </div>
+  </section>
+
+  <section aria-labelledby="platform-scope" class="shell grid gap-8 border-t border-line py-14 md:py-20 lg:grid-cols-12 lg:gap-14">
+    <header class="lg:col-span-4">
+      <p class="font-mono text-label uppercase text-signal">What we do</p>
+      <h2 id="platform-scope" class="mt-4 font-display text-title font-bold leading-tight text-bone">Where we can help.</h2>
+      <p class="mt-4 max-w-[36ch] text-mute">Start with the work that changes how your team runs the site or store. Scope it before you commit to a rebuild.</p>
+    </header>
+    <ol class="border-y border-line lg:col-span-8">
+      {page.work.map(([title, copy], index) => (
+        <li class="grid grid-cols-[2rem_minmax(0,1fr)] gap-3 border-b border-line py-6 last:border-b-0 sm:gap-5">
+          <span aria-hidden="true" class="pt-1 font-mono text-xs text-signal">{String(index + 1).padStart(2, '0')}</span>
+          <div>
+            <h3 class="font-display text-xl font-bold text-bone">{title}</h3>
+            <p class="mt-2 max-w-[65ch] leading-relaxed text-mute">{copy}</p>
+          </div>
+        </li>
+      ))}
+    </ol>
+  </section>
+
+  <section aria-labelledby="platform-fit" class="shell border-t border-line py-14 md:py-20">
+    <div class="grid gap-8 rounded-2xl border border-line bg-ink-2 p-6 sm:p-10 lg:grid-cols-12">
+      <header class="lg:col-span-4">
+        <p class="font-mono text-label uppercase text-signal">Platform fit</p>
+        <h2 id="platform-fit" class="mt-4 font-display text-title font-bold leading-tight text-bone">Is it right for you?</h2>
+      </header>
+      <div class="space-y-5 leading-relaxed text-mute lg:col-span-8">
+        <p><strong class="text-bone">Fits:</strong> {page.fit}</p>
+        <p><strong class="text-bone">Compare first:</strong> {page.tradeoff}</p>
+        <p>Platform reference: <a class="text-bone underline underline-offset-4 focus-visible:outline focus-visible:outline-2" href={page.source}>{page.sourceLabel}</a>.</p>
+      </div>
+    </div>
+  </section>
+
+  <nav aria-label="Related services" class="shell flex flex-wrap gap-x-8 gap-y-3 border-t border-line py-10 text-sm text-bone">
+    <a class="inline-flex min-h-11 items-center underline underline-offset-4 focus-visible:outline focus-visible:outline-2" href="/services/ecommerce">All ecommerce services</a>
+    <a class="inline-flex min-h-11 items-center underline underline-offset-4 focus-visible:outline focus-visible:outline-2" href={'/services/' + related}>Compare {commercePlatforms[related].name}</a>
+    <a class="inline-flex min-h-11 items-center underline underline-offset-4 focus-visible:outline focus-visible:outline-2" href="/services/web-development">Custom web development</a>
+  </nav>
+</Layout>
