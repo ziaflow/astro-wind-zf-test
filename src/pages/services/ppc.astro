@@ -1,71 +1,81 @@
 ---
-import Layout from '~/layouts/PageLayout.astro';
-import Hero from '~/components/widgets/Hero.astro';
-import Features from '~/components/widgets/Features.astro';
-import CallToAction from '~/components/widgets/CallToAction.astro';
-import ServiceSchema from '~/components/seo/ServiceSchema.astro';
+import KairoServicePage from '@/components/services/kairo-service-page.astro';
 
-const metadata = {
-  title: 'PPC Management & Google Ads Campaigns',
-  description:
-    'Drive qualified leads with high-ROI pay-per-click management for Google and Microsoft Ads. Target high-intent buyers ready to convert today.',
-};
-
-const serviceData = {
-  name: 'PPC Management',
-  description:
-    'High-ROI pay-per-click management for Google and Microsoft Ads. Targeting high-intent keywords to capture customers exactly when they are ready to buy.',
-  url: 'https://ziaflow.com/services/ppc',
-  image: 'https://ziaflow.com/assets/images/ppc-hero.jpg',
-};
+export const prerender = true;
 ---
 
-<Layout metadata={metadata}>
-  <ServiceSchema {...serviceData} />
-
-  <Hero
-    tagline="PPC Management"
-    title="Instant Speed & Cash Flow"
-    subtitle="When you need immediate leads, our PPC campaigns turn on the faucet. We manage Google and Microsoft Ads with a strict focus on ROI, targeting high-intent keywords to capture customers exactly when they are ready to buy. We balance this 'Speed' with the 'Stability' of SEO to ensure you aren't solely reliant on ad spend forever."
-    actions={[
-      {
-        variant: 'primary',
-        text: 'Book Consultation',
-        href: 'https://outlook.office.com/book/ZiaFlowIntake@ziaflow.com/?ismsaljsauthenabled',
-        icon: 'tabler:calendar',
-      },
-    ]}
-  />
-
-  <Features
-    title="ROI Obsessed"
-    items={[
-      {
-        title: 'High Intent Targeting',
-        description: 'We bid on keywords that convert, not just bring traffic.',
-        icon: 'tabler:target-arrow',
-      },
-      {
-        title: 'Data-Driven Optimization',
-        description: 'Continuous A/B testing to lower customer acquisition costs.',
-        icon: 'tabler:chart-arrows',
-      },
-      {
-        title: 'Transparent Reporting',
-        description: 'Clear dashboards showing exactly where your budget goes.',
-        icon: 'tabler:report-analytics',
-      },
-    ]}
-  />
-
-  <CallToAction
-    title="Start getting leads today."
-    actions={[
-      {
-        variant: 'primary',
-        text: 'Book Consultation',
-        href: 'https://outlook.office.com/book/ZiaFlowIntake@ziaflow.com/?ismsaljsauthenabled',
-      },
-    ]}
-  />
-</Layout>
+<KairoServicePage
+  title="Phoenix PPC & Google Ads Management | ZiaFlow"
+  description="High-intent Google Ads management in Phoenix, AZ. We pair targeted search campaigns with fast landing pages and verified lead tracking."
+  url="https://ziaflow.com/services/ppc"
+  eyebrow="Paid Search Engineering · Google & Microsoft Ads"
+  heroLines={['Phoenix PPC management.', 'Connect ads to inquiries.']}
+  heroIntro="ZiaFlow helps Phoenix service businesses plan and manage Google and Microsoft search campaigns, connect relevant landing pages, and assess the inquiry tracking needed to evaluate performance."
+  deliverablesTitle="What Phoenix PPC management includes"
+  deliverablesIntro="We start with the jobs you want, the neighborhoods you cover and the calls your team can take. Those decisions guide which searches to bid on and where to spend your budget."
+  deliverables={[
+    {
+      title: 'Search terms and service areas',
+      tag: 'Targeting',
+      description:
+        'We group searches by service, target the areas your team covers and exclude searches for jobs, parts or DIY instructions when you only sell repairs.',
+    },
+    {
+      title: 'Landing pages for each service',
+      tag: 'Quality Score',
+      description:
+        'We match the page to the ad and check that mobile visitors can confirm coverage, call your team or request a quote.',
+    },
+    {
+      title: 'Qualified inquiry tracking',
+      tag: 'Attribution',
+      description:
+        'We agree on what counts as a qualified inquiry and check which call and form outcomes can be matched to an ad. We report booked jobs separately.',
+    },
+    {
+      title: 'Call follow-up',
+      tag: 'Speed-to-Lead',
+      description:
+        'We check who receives new inquiries, how missed calls get assigned and where your team records the outcome.',
+    },
+  ]}
+  processTitle="Example campaign for a Phoenix AC repair company"
+  processSteps={[
+    {
+      step: 'Step 1 · Coverage',
+      title: 'Set the dispatch area',
+      description:
+        'Suppose the crew covers Phoenix daily but only takes Scottsdale jobs on weekdays. Give Scottsdale its own campaign and pause it on weekends.',
+    },
+    {
+      step: 'Step 2 · Search',
+      title: 'Match the repair request',
+      description:
+        'Send people searching for “same-day AC repair Phoenix” to a repair page with service hours and a phone number. Exclude searches for replacement parts.',
+    },
+    {
+      step: 'Step 3 · Calls',
+      title: 'Check each call against the job criteria',
+      description:
+        'The dispatcher records the campaign, ZIP code and repair request. Count a new in-area repair request once, even if the customer calls twice. Mark whether the job was booked.',
+    },
+    {
+      step: 'Step 4 · Budget',
+      title: 'Compare cost per qualified call',
+      description:
+        'If Phoenix spends $600 for 12 qualified calls and Scottsdale spends $300 for four, that’s $50 versus $75 per call. If booking rates and job values are similar and Phoenix has capacity, test shifting $50 to Phoenix and review the next bookings.',
+    },
+  ]}
+  faqs={[
+    {
+      question: 'Why do so many Google Ads campaigns fail for local service businesses?',
+      answer:
+        'Two reasons: broad-match keywords that waste budget on DIY searches, and sending paid clicks to a slow homepage with no follow-up process. We solve both by pairing tight search intent with fast landing pages and immediate team alerts.',
+    },
+    {
+      question: 'Should we run Google Local Service Ads (LSAs), traditional Search PPC, or both?',
+      answer:
+        'For qualifying trades (HVAC, plumbing, electrical, roofing, legal), LSAs capture top-of-page pay-per-lead calls, while Search PPC captures specific high-margin services and custom commercial queries. We often run both into one unified intake pipeline.',
+    },
+  ]}
+/>

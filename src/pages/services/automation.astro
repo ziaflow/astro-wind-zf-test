@@ -1,81 +1,87 @@
 ---
-import Layout from '~/layouts/PageLayout.astro';
-import Hero from '~/components/widgets/Hero.astro';
-import Features from '~/components/widgets/Features.astro';
-import CallToAction from '~/components/widgets/CallToAction.astro';
-import ServiceSchema from '~/components/seo/ServiceSchema.astro';
+import KairoServicePage from '@/components/services/kairo-service-page.astro';
 
-const metadata = {
-  title: 'Business Automation & AI Workflow Systems',
-  description:
-    'Scale client intake, CRM workflows, and 24/7 lead qualification for Arizona service businesses. Eliminate bottlenecks with custom automation.',
-};
-
-const serviceData = {
-  name: 'Marketing Automation & AI',
-  description:
-    'Deploy intelligent AI agents and workflow automation to nurture leads 24/7. Replace manual chaos with engineered efficiency.',
-  url: 'https://ziaflow.com/services/automation',
-  image: 'https://ziaflow.com/assets/images/automation-hero.jpg',
-};
+export const prerender = true;
 ---
 
-<Layout metadata={metadata}>
-  <ServiceSchema {...serviceData} />
-
-  <Hero
-    tagline="Automation & AI"
-    title="The Automation Layer"
-    subtitle="Stop losing revenue to slow response times. We deploy intelligent AI agents and workflow automation to nurture leads 24/7, ensuring no opportunity slips through the cracks. From instant SMS booking confirmations to backend CRM routing, we replace manual chaos with engineered efficiency. This isn't just about saving time; it's about building an intake system that scales without adding headcount."
-    actions={[
-      {
-        variant: 'primary',
-        text: 'Book Consultation',
-        href: 'https://outlook.office.com/book/ZiaFlowIntake@ziaflow.com/?ismsaljsauthenabled',
-        icon: 'tabler:calendar',
-      },
-    ]}
-  />
-
-  <Features
-    title="Key Benefits"
-    items={[
-      {
-        title: '24/7 Lead Nurturing',
-        description: 'Never miss a lead with always-on AI agents that respond instantly.',
-        icon: 'tabler:clock-24',
-      },
-      {
-        title: 'Workflow Automation',
-        description: 'Streamline your operations by automating repetitive tasks and data entry.',
-        icon: 'tabler:settings-automation',
-      },
-      {
-        title: 'CRM Integration',
-        description: 'Seamlessly sync data between your marketing channels and CRM.',
-        icon: 'tabler:database-import',
-      },
-      {
-        title: 'Executive Productivity & Email Systems',
-        description:
-          'As a Superhuman Go Partner, we deploy ultra-fast AI email workflows and executive intake automation for high-growth teams.',
-        icon: 'tabler:mail-fast',
-        callToAction: {
-          text: 'Superhuman Partner Directory',
-          href: 'https://superhuman.com/find-a-partner/partner/ziaflow',
-        },
-      },
-    ]}
-  />
-
-  <CallToAction
-    title="Ready to automate your growth?"
-    actions={[
-      {
-        variant: 'primary',
-        text: 'Book Consultation',
-        href: 'https://outlook.office.com/book/ZiaFlowIntake@ziaflow.com/?ismsaljsauthenabled',
-      },
-    ]}
-  />
-</Layout>
+<KairoServicePage
+  title="Missed Call & After-Hours Follow-Up for Phoenix Home Services | ZiaFlow"
+  description="Give missed calls and after-hours service requests a callback owner. ZiaFlow sets up and tests lead follow-up for Phoenix-area home service teams."
+  url="https://ziaflow.com/services/automation"
+  eyebrow="Lead Capture & Follow-Up Sprint"
+  heroLines={['Missed calls and after-hours requests.', 'A callback plan for Phoenix home service teams.']}
+  heroIntro="When your crew is on a job or the office is closed, who picks up the next callback? ZiaFlow sets up a workflow that turns supported missed-call records and after-hours web inquiries into follow-up tasks. Your team sees who called, what details are available, and who owns the next step."
+  deliverablesTitle="What your office gets"
+  deliverablesIntro="We scope up to three inquiry sources with your team. We start by checking what your phone system or website records and where your office already manages callbacks."
+  deliverables={[
+    {
+      title: 'A record of the inquiry',
+      tag: 'Capture',
+      description:
+        'Keep the source, time, available contact details, and any service request together so the person returning the call has context.',
+    },
+    {
+      title: 'A callback owner and next step',
+      tag: 'Handoff',
+      description:
+        'Route the inquiry to the person your office designates. Where the channel and customer permissions allow, a receipt can explain your office hours and how follow-up works.',
+    },
+    {
+      title: 'A way to recover missed handoffs',
+      tag: 'Handover',
+      description:
+        'We test the agreed route and give your staff instructions for finding failed handoffs, checking the original inquiry, and assigning a callback manually.',
+    },
+  ]}
+  processSteps={[
+    {
+      step: 'Illustrative sequence · 1',
+      title: 'A homeowner calls after closing',
+      description:
+        'A Phoenix plumbing office misses a call about a leaking faucet. In this example, its phone system provides the missed-call time and a callback number.',
+    },
+    {
+      step: 'Illustrative sequence · 2',
+      title: 'The office gets a callback task',
+      description:
+        'The workflow records the call and assigns it to the office coordinator. If the homeowner left a message, the coordinator can review it before calling back.',
+    },
+    {
+      step: 'Illustrative sequence · 3',
+      title: 'A person follows up',
+      description:
+        'During office hours, the coordinator calls the homeowner, checks availability, and records the outcome. If another call is needed, the task stays open with a named owner.',
+    },
+  ]}
+  faqs={[
+    {
+      question: 'Can we use our current phone number and intake system?',
+      answer:
+        'We check whether your current setup provides missed-call records, usable contact details, and a supported way to create a task. We agree on the sources and handoff before implementation.',
+    },
+    {
+      question: 'Who answers the customer and schedules the work?',
+      answer:
+        'Your staff handles callbacks, urgent requests, dispatch, and booking decisions. The sprint gives staff a record to work from and a way to track follow-up.',
+    },
+    {
+      question: 'What should we bring to a scoping call?',
+      answer:
+        'Bring an example of a missed call or after-hours form inquiry, your office hours, and the steps your team takes today. Identify who should own the callback and where they check for new work.',
+    },
+  ]}
+  relatedLinks={[
+    {
+      label: 'Marketing Automation for Arizona Service Businesses (Full Guide)',
+      href: '/marketing-automation-for-arizona-service-businesses-save-time-increase-bookings',
+      category: 'Educational Guide',
+    },
+    {
+      label: 'Website Conversion Checklist for Phoenix Businesses',
+      href: '/website-conversion-checklist-for-phoenix-businesses',
+      category: 'Diagnostic Guide',
+    },
+    { label: 'View Pricing & Sprint Scopes', href: '/pricing', category: 'Pricing' },
+    { label: 'Explore Arizona Case Studies', href: '/case-studies', category: 'Case Studies' },
+  ]}
+/>

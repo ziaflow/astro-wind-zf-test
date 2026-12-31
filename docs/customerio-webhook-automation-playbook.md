@@ -52,6 +52,22 @@ This playbook documents verified best practices, debugging workflows, and quirks
   "lead_id": "lead_uuid_here",
   "form_type": "contact_us",
   "is_test": false,
-  "idempotency_key": "sub_uuid_here"
-}
 ```
+
+---
+
+## 6. Downstream Delivery Telemetry (Reporting Webhooks)
+* **Ingest Endpoint:** `POST https://ziaflow.com/api/webhooks/customerio`
+* **Destination Table:** `public.email_delivery_events`
+* **Supported Events:** `email_delivered`, `email_opened`, `email_clicked`, `email_bounced`, `email_failed`, `email_spammed`, `email_unsubscribed`.
+* **Configuration in Customer.io:**
+  1. Go to **Settings** -> **Workspace Settings** -> **Reporting Webhooks**.
+  2. Add Webhook URL: `https://ziaflow.com/api/webhooks/customerio`.
+  3. Select events: Delivery, Open, Click, Bounce, Failure, Unsubscribe.
+  4. Copy the webhook **Signing Key** and add it as `CIO_WEBHOOK_SIGNING_KEY` in Vercel environment variables.
+* **Cryptographic Signature Verification:**
+  - Headers read: `X-CIO-Timestamp` and `X-CIO-Signature`.
+  - Signed string format: `v0:<timestamp>:<raw body>`.
+  - Verification: Computes `crypto.createHmac('sha256', CIO_WEBHOOK_SIGNING_KEY)` over the exact unparsed `request.text()` body and compares with `crypto.timingSafeEqual`.
+  - Replay Defense: Rejects requests where `X-CIO-Timestamp` differs from server time by more than 300 seconds (5 minutes).
+* **Idempotency:** Events are deduped on `event_id` with Postgres `onConflict: 'event_id', ignoreDuplicates: true`.

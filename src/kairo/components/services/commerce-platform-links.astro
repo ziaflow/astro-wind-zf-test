@@ -1,0 +1,16 @@
+---
+import { commercePlatforms, commercePlatformSlugs } from '~/data/commerce-platforms';
+const { siteType = 'all' } = Astro.props as { siteType?: 'all' | 'web' };
+const slugs = siteType === 'web'
+  ? commercePlatformSlugs.filter((slug) => slug !== 'shopify' && slug !== 'shopify-plus')
+  : commercePlatformSlugs;
+---
+<section aria-labelledby="platform-links-heading" class="shell border-t border-line py-14 md:py-20">
+  <p class="font-mono text-label uppercase text-signal">Platform guides</p>
+  <h2 id="platform-links-heading" class="mt-4 font-display text-title font-bold text-bone">Explore development by platform.</h2>
+  <ul class="mt-7 grid gap-x-8 gap-y-2 border-y border-line py-3 sm:grid-cols-2 lg:grid-cols-3">
+    {slugs.map((slug) => (
+      <li><a class="inline-flex min-h-11 items-center text-bone underline underline-offset-4 hover:text-signal focus-visible:outline focus-visible:outline-2" href={'/services/' + slug}>{commercePlatforms[slug].name} development</a></li>
+    ))}
+  </ul>
+</section>

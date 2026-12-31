@@ -1,17 +1,31 @@
 name: Clarity sync tests
 on:
-  push:
-    paths:
-      - 'supabase/functions/clarity-sync/**'
-      - 'tests/clarity-sync.test.mjs'
-      - '.github/workflows/clarity-sync-tests.yml'
   pull_request:
+    branches-ignore: [main, feature/kairo-redesign]
     paths:
       - 'supabase/functions/clarity-sync/**'
       - 'tests/clarity-sync.test.mjs'
+      - 'tests/clarity-consumers.test.mjs'
+      - 'scripts/clarity-insights.js'
+      - 'scripts/sync-clarity-to-supabase.mjs'
+      - '.github/workflows/clarity-sync-tests.yml'
+  push:
+    branches-ignore: [main]
+    tags: ["**"]
+    paths:
+      - 'supabase/functions/clarity-sync/**'
+      - 'tests/clarity-sync.test.mjs'
+      - 'tests/clarity-consumers.test.mjs'
+      - 'scripts/clarity-insights.js'
+      - 'scripts/sync-clarity-to-supabase.mjs'
       - '.github/workflows/clarity-sync-tests.yml'
 permissions:
   contents: read
+# Cancel only superseded runs for the same PR; preserve pushes and manual runs.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   parser:
     runs-on: ubuntu-latest
@@ -19,5 +33,5 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
-      - run: node --test tests/clarity-sync.test.mjs
+          node-version-file: '.nvmrc'
+      - run: node --test tests/clarity-sync.test.mjs tests/clarity-consumers.test.mjs

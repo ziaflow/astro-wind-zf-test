@@ -1,21 +1,49 @@
 ---
 import Layout from '~/layouts/PageLayout.astro';
 import { sanityClient } from 'sanity:client';
-import { createImageUrlBuilder } from '@sanity/image-url';
-import type { SanityImageSource } from '@sanity/image-url';
 import { PortableText } from 'astro-portabletext';
+import PostByline from '~/components/blog/PostByline.astro';
+import {
+  POST_QUERY,
+  postPresentation,
+  buildArticleSchema,
+  serializeJsonLd,
+  type SanityPost,
+} from '~/lib/sanity-editorial';
+import { createImageUrlBuilder, type SanityImageSource } from '@sanity/image-url';
+import AuditSection from '@/components/home/audit-section.astro';
+import SalesForm from '@/components/pricing/sales-form.astro';
+import Cta from '@/components/shared/cta.astro';
+
+export const prerender = true;
 
 export async function getStaticPaths() {
-  const SLUGS_QUERY = `*[_type == "post" && defined(slug.current) && publishedAt <= now()]{
-    "params": {"slug": slug.current}
-  }`;
-  return await sanityClient.fetch(SLUGS_QUERY);
+  try {
+    const posts = await sanityClient.fetch(
+      `*[_type == "post" && defined(slug.current) && publishedAt <= now()]{ "slug": slug.current }`,
+      {},
+      { perspective: 'published' }
+    );
+    return posts.map(({ slug }: { slug: string }) => ({
+      params: { slug },
+    }));
+  } catch (err) {
+    console.warn(
+      '[posts/[slug]] Sanity getStaticPaths skipped during build:',
+      err instanceof Error ? err.message : err
+    );
+    return [];
+  }
 }
 
 const { slug } = Astro.params;
 
-const POST_QUERY = `*[_type == "post" && slug.current == $slug && publishedAt <= now()][0]`;
-const post = await sanityClient.fetch(POST_QUERY, { slug });
+let post: SanityPost | null = null;
+try {
+  post = await sanityClient.fetch(POST_QUERY, { slug }, { perspective: 'published' });
+} catch {
+  post = null;
+}
 
 if (!post) {
   return Astro.redirect('/404');
@@ -27,36 +55,71 @@ const urlFor = (source: SanityImageSource) =>
 
 const postImageUrl = post.mainImage ? urlFor(post.mainImage)?.width(1200).height(675).url() : null;
 
+const view = postPresentation(post);
 const metadata = {
-  title: post.title,
-  description: post.seoDescription,
+  title: view.title,
+  openGraph: {
+    type: 'article',
+    ...(postImageUrl ? { images: [{ url: postImageUrl, width: 1200, height: 675 }] } : {}),
+  },
+  description: typeof post.seoDescription === 'string' ? post.seoDescription : undefined,
 };
+
+const canonicalUrl = new URL(Astro.url.pathname, Astro.site || 'https://ziaflow.com').toString();
+const articleSchema = buildArticleSchema(post, canonicalUrl, postImageUrl);
+const formattedDate = (value: string) =>
+  new Date(value).toLocaleDateString('en-US', {
+    timeZone: 'UTC',
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  });
 ---
 
 <Layout metadata={metadata}>
-  <main class="container mx-auto px-6 py-12 max-w-3xl">
-    <a href="/posts" class="inline-block mb-6 text-primary hover:underline">&larr; Back to posts</a>
+  <script slot="head" is:inline type="application/ld+json" set:html={serializeJsonLd(articleSchema)} />
+  <section class="shell py-16 max-w-3xl mx-auto">
+    <a href="/blog" class="inline-block mb-6 font-mono text-xs uppercase text-signal hover:underline"
+      >&larr; Back to articles</a
+    >
 
     <article>
       {
         postImageUrl && (
           <img
             src={postImageUrl}
-            alt={post.title}
+            alt={view.alt}
             class="w-full aspect-video object-cover rounded-xl mb-8 shadow-md"
             width="1200"
             height="675"
           />
         )
       }
-      <h1 class="text-4xl md:text-5xl font-bold mb-4 leading-tight">{post.title}</h1>
-      <p class="text-gray-500 mb-8 pb-8 border-b border-gray-200 dark:border-gray-700">
-        Published on {new Date(post.publishedAt).toLocaleDateString()}
-      </p>
+      <h1 class="font-display text-4xl md:text-5xl font-bold text-bone mb-4 leading-tight">{post.title}</h1>
+      <PostByline authors={view.authors} />
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-mute mb-8 pb-8 border-b border-line">
+        {
+          view.published && (
+            <span>
+              Published: <time datetime={view.published}>{formattedDate(view.published)}</time>
+            </span>
+          )
+        }
+        {
+          view.reviewed && (
+            <span>
+              Updated: <time datetime={view.reviewed}>{formattedDate(view.reviewed)}</time>
+            </span>
+          )
+        }
+      </div>
 
-      <div class="prose prose-lg dark:prose-invert max-w-none">
-        {Array.isArray(post.body) && <PortableText value={post.body} />}
+      <div class="prose-kairo max-w-none">
+        {post.body && <PortableText value={post.body} />}
       </div>
     </article>
-  </main>
+  </section>
+  <AuditSection />
+  <SalesForm />
+  <Cta />
 </Layout>

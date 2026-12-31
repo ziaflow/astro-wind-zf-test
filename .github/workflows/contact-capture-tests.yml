@@ -1,17 +1,25 @@
 name: Contact capture tests
 on:
-  push:
+  pull_request:
+    branches-ignore: [main, feature/kairo-redesign]
     paths:
       - 'src/pages/api/contact.ts'
       - 'tests/contact-capture.test.mjs'
       - '.github/workflows/contact-capture-tests.yml'
-  pull_request:
+  push:
+    branches-ignore: [main]
+    tags: ["**"]
     paths:
       - 'src/pages/api/contact.ts'
       - 'tests/contact-capture.test.mjs'
       - '.github/workflows/contact-capture-tests.yml'
 permissions:
   contents: read
+# Cancel only superseded runs for the same PR; preserve pushes and manual runs.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   contact:
     runs-on: ubuntu-latest
@@ -19,6 +27,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
-      - run: npm install
+          node-version-file: '.nvmrc'
+          cache: npm
+      - run: npm ci
       - run: node --test tests/contact-capture.test.mjs

@@ -1,25 +1,29 @@
 ---
-import Layout from '~/layouts/PageLayout.astro';
+import Layout from '@/layouts/layout.astro';
+import PageHero from '@/components/shared/page-hero.astro';
 import BookingFrame from '~/components/common/BookingFrame.astro';
+import AuditSection from '@/components/home/audit-section.astro';
+import SalesForm from '@/components/pricing/sales-form.astro';
 
-const metadata = {
-  title: 'Book a Strategy Session | ZiaFlow',
-  description:
-    'Schedule a free strategy session with ZiaFlow. Access the Microsoft Bookings calendar to reserve your spot in seconds.',
-};
+export const prerender = true;
 ---
 
-<Layout metadata={metadata}>
-  <section class="px-4 py-16 mx-auto max-w-5xl sm:px-6 lg:px-8">
-    <div class="mb-10 text-center">
-      <p class="text-sm font-semibold uppercase tracking-[0.3em] text-secondary mb-4">Book Instantly</p>
-      <h1 class="text-4xl font-bold font-heading mb-4">Schedule Your Call with ZiaFlow</h1>
-      <p class="text-lg text-muted">
-        Use the embedded Microsoft Bookings calendar below to find a time that works best for you. If the calendar
-        doesn&rsquo;t load, use the fallback link provided beneath the embed.
-      </p>
-    </div>
+<Layout
+  title="Book a Strategy Session | Phoenix Web & Automation Engineering | ZiaFlow"
+  description="Schedule a live strategy session with ZiaFlow in Phoenix, AZ, or request a complimentary 48-hour forensic video audit."
+>
+  <PageHero
+    lines={['Book your strategy', 'session live.']}
+    accent={1}
+    intro="Pick a time on our Phoenix engineering calendar below to review your website, lead capture pipeline, and automation scope—or request an asynchronous 10-minute forensic video audit."
+  />
 
-    <BookingFrame />
+  <section id="calendar" class="shell scroll-mt-24 pb-24 md:pb-32" aria-label="Calendar booking">
+    <div class="rounded-2xl border border-line bg-ink-2/80 p-4 sm:p-8">
+      <BookingFrame />
+    </div>
   </section>
+
+  <AuditSection />
+  <SalesForm />
 </Layout>

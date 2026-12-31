@@ -1,7 +1,10 @@
 import type { APIRoute } from 'astro';
+import * as Sentry from '@sentry/astro';
 import nodemailer from 'nodemailer';
 import { createHash } from 'node:crypto';
 import { supabaseAdmin } from '~/lib/supabase-admin';
+import { deliverWithReceipt, pipelineBatch, sourcePath, type ReceiptPayload } from '~/lib/intake-delivery';
+import { logger } from '~/utils/sentry-logger';
 
 export const prerender = false;
 
@@ -38,11 +41,13 @@ export const POST: APIRoute = async ({ request }) => {
       data = text ? JSON.parse(text) : {};
     }
 
-    const name = asString(data.name, 200);
+    const name =
+      asString(data.name, 200) ||
+      asString([data.first_name, data.last_name].filter((part) => typeof part === 'string').join(' '), 200);
     const email = asString(data.email, 320)?.toLowerCase() ?? '';
-    const message = asString(data.message, 5000) ?? '';
+    const message = asString(data.message, 5000) ?? asString(data.comments, 5000) ?? '';
     const phone = asString(data.phone, 50);
-    const company = asString(data.company, 200);
+    const company = asString(data.company, 200) ?? asString(data.company_name, 200);
     const serviceInterest = asString(data.service_interest, 200) ?? asString(data.service_needed, 200);
     const idempotencyKey = asString(data.idempotency_key, 100);
     const websiteUrlHoneypot = asString(data.website_url, 500);
@@ -59,21 +64,13 @@ export const POST: APIRoute = async ({ request }) => {
     delete otherData.website_url;
     delete otherData.botcheck;
 
-    // 1. Rate Limiting: max 50 submissions per minute per IP (defense-in-depth)
-    const { checkRateLimit, getClientIp } = await import('~/lib/rate-limiter');
-    const clientIp = getClientIp(request);
-    const { allowed, resetInSeconds } = checkRateLimit(clientIp, { maxRequests: 50, windowMs: 60_000 });
-    if (!allowed) {
-      console.warn(`[contact] rate limit exceeded for IP: ${clientIp}`);
-      return new Response(
-        JSON.stringify({ message: 'Too many requests. Please wait before submitting again.' }),
-        { status: 429, headers: { 'Content-Type': 'application/json', 'Retry-After': String(resetInSeconds) } }
-      );
-    }
-
-    // 2. Honeypot check: if filled, silently drop the database insert and return 200 OK so bots are deceived
+    // 1. Honeypot check: if filled, silently drop the database insert and return 200 OK so bots are deceived
     if (websiteUrlHoneypot || data.botcheck) {
-      console.warn('[contact] honeypot triggered (website_url or botcheck filled); silently dropping insert');
+      logger.warn('Contact submission dropped by honeypot', {
+        domain: 'contact',
+        action: 'honeypot_rejected',
+        endpoint: '/api/contact',
+      });
       return json({ message: 'Thanks! We received your message.' }, 200);
     }
 
@@ -81,7 +78,12 @@ export const POST: APIRoute = async ({ request }) => {
     const CYRILLIC_REGEX = /[\u0400-\u04FF]/;
     const combinedContent = [name, email, message, company, serviceInterest].filter(Boolean).join(' ');
     if (CYRILLIC_REGEX.test(combinedContent)) {
-      console.warn('[contact] rejected: Cyrillic characters detected');
+      logger.warn('Contact submission rejected due to unsupported script', {
+        domain: 'contact',
+        action: 'content_rejected',
+        reason: 'cyrillic_detected',
+        endpoint: '/api/contact',
+      });
       return json({ message: 'Submissions containing unsupported characters are not allowed.' }, 400);
     }
 
@@ -92,32 +94,81 @@ export const POST: APIRoute = async ({ request }) => {
     const SUSPICIOUS_TLD_REGEX = /\b[\w.-]+\.(ru|su|рф)\b/i;
 
     if (HTML_TAG_REGEX.test(message) || urlMatches.length >= 2 || SUSPICIOUS_TLD_REGEX.test(combinedContent)) {
-      console.warn('[contact] rejected: excessive URLs, HTML markup, or blocked TLD detected in message');
-      return json({ message: 'Messages containing promotional links, HTML tags, or blocked domains are not accepted.' }, 400);
+      logger.warn('Contact submission rejected by spam filter', {
+        domain: 'contact',
+        action: 'content_rejected',
+        reason: 'spam_pattern',
+        urlCount: urlMatches.length,
+        endpoint: '/api/contact',
+      });
+      return json(
+        { message: 'Messages containing promotional links, HTML tags, or blocked domains are not accepted.' },
+        400
+      );
     }
 
     if (!email || !EMAIL_PATTERN.test(email)) {
-      console.warn('[contact] rejected: missing or invalid email');
+      logger.warn('Contact submission rejected due to invalid email', {
+        domain: 'contact',
+        action: 'validation_failed',
+        reason: 'invalid_email',
+        endpoint: '/api/contact',
+      });
       return json({ message: 'A valid email is required' }, 400);
     }
 
     if (!supabaseAdmin) {
-      console.error('[contact] persistence unavailable: SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is not set');
+      logger.error('Contact persistence unavailable: Supabase admin client not configured', {
+        domain: 'contact',
+        action: 'persistence_check',
+        endpoint: '/api/contact',
+        statusCode: 503,
+      });
       return json({ message: 'We could not save your message. Please try again later.' }, 503);
     }
 
-    // Server-controlled test flag: only a request carrying the secret token is marked as a test.
+    const database = supabaseAdmin;
+
+    // Server-controlled test flag: automatically mark as test if not production, or if matching test tokens/QA traffic
     const testToken = import.meta.env.TEST_SUBMISSION_TOKEN;
-    const isTest = Boolean(testToken) && request.headers.get('x-test-token') === testToken;
+    const isTest =
+      import.meta.env.VERCEL_ENV !== 'production' ||
+      (Boolean(testToken) && request.headers.get('x-test-token') === testToken) ||
+      asString(data.utm_source, 100) === 'internal-qa' ||
+      asString(data.utm_medium, 100) === 'verification' ||
+      email.endsWith('@example.com') ||
+      email.endsWith('.test');
+
+    let pageSubmittedFrom = sourcePath(data, request.headers.get('referer'));
+    // Incident signature: independent of the rotating email address. Keep the receipt for review.
+    const quarantine =
+      (name || '').toLowerCase().replace(/\s+/g, ' ') === 'test user' &&
+      (phone || '').replace(/[^0-9]/g, '') === '79990000000';
 
     // Deduplication key: client idempotency key, else a hash of the content within a 10-minute window.
     const dedupKey = idempotencyKey
       ? `client:${idempotencyKey}`
       : `hash:${createHash('sha256')
-          .update([email, message, String(otherData.page ?? ''), Math.floor(Date.now() / 600000)].join('|'))
+          .update([email, message, pageSubmittedFrom, Math.floor(Date.now() / 600000)].join('|'))
           .digest('hex')}`;
 
-    const pageSubmittedFrom = String(otherData.page || '/contact');
+    otherData.page = pageSubmittedFrom;
+    otherData.page_url = `https://ziaflow.com${pageSubmittedFrom}`;
+    for (const key of ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term']) {
+      otherData[key] = asString(data[key], 500) || '';
+    }
+    const initialPayload: ReceiptPayload = {
+      name,
+      email,
+      phone,
+      company,
+      message,
+      service_interest: serviceInterest,
+      extra: otherData,
+      deliveries: { webhook: { status: 'pending' }, pipeline: { status: 'pending' } },
+    };
+    let receiptPayload = initialPayload;
+    let receiptIsTest = isTest;
 
     // 1. Receipt (restricted table; holds the raw payload). A unique dedup_key makes retries idempotent.
     let submissionId: string;
@@ -127,10 +178,11 @@ export const POST: APIRoute = async ({ request }) => {
       .from('lead_submissions')
       .insert({
         dedup_key: dedupKey,
-        status: 'validated',
+        status: quarantine ? 'rejected' : 'validated',
+        error_detail: quarantine ? 'quarantine: incident signature' : null,
         is_test: isTest,
         page_submitted_from: pageSubmittedFrom,
-        payload: { name, email, phone, company, message, service_interest: serviceInterest, extra: otherData },
+        payload: initialPayload,
       })
       .select('id')
       .single();
@@ -141,41 +193,81 @@ export const POST: APIRoute = async ({ request }) => {
       // Retry or simultaneous duplicate: reuse the existing receipt instead of creating another.
       const { data: existing, error: lookupError } = await supabaseAdmin
         .from('lead_submissions')
-        .select('id, status')
+        .select('id, status, payload, is_test, page_submitted_from')
         .eq('dedup_key', dedupKey)
         .single();
       if (lookupError || !existing) {
-        console.error('[contact] duplicate receipt lookup failed:', lookupError?.message);
+        logger.error(
+          'Contact duplicate receipt lookup failed',
+          {
+            domain: 'contact',
+            action: 'receipt_lookup',
+            endpoint: '/api/contact',
+            statusCode: 500,
+          },
+          lookupError
+        );
         return json({ message: 'We could not save your message. Please try again.' }, 500);
       }
+      if (existing.payload.email !== email || existing.payload.message !== message) {
+        return json({ message: 'This submission identifier was already used. Please reload the form.' }, 409);
+      }
+      receiptPayload = existing.payload;
+      receiptIsTest = existing.is_test;
+      pageSubmittedFrom = existing.page_submitted_from || pageSubmittedFrom;
       submissionId = existing.id;
       alreadyPersisted = existing.status === 'persisted';
+      if (existing.status === 'rejected') return json({ message: 'Thanks! We received your message.' }, 200);
     } else {
-      console.error('[contact] receipt insert failed:', receiptError?.message);
+      logger.error(
+        'Contact receipt insert failed',
+        {
+          domain: 'contact',
+          action: 'receipt_insert',
+          endpoint: '/api/contact',
+          statusCode: 500,
+        },
+        receiptError
+      );
       return json({ message: 'We could not save your message. Please try again.' }, 500);
     }
+
+    // Never create a lead, conversion receipt, or external delivery for a quarantined request.
+    if (quarantine) return json({ message: 'Thanks! We received your message.' }, 200);
+
+    const savedExtra = (receiptPayload.extra || {}) as Record<string, unknown>;
 
     // 2. Lead linked to the receipt. Unique submission_id means a retry can never create a second lead.
     if (!alreadyPersisted) {
       const { error: leadError } = await supabaseAdmin.from('leads').upsert(
         {
           submission_id: submissionId,
-          name: name || null,
-          email,
-          phone: phone || null,
-          company_name: company || otherData.company_name || null,
-          service_needed: serviceInterest || otherData.service_needed || 'Contact Inquiry',
-          comments: message || null,
+          name: receiptPayload.name || null,
+          email: receiptPayload.email,
+          phone: receiptPayload.phone || null,
+          company_name: receiptPayload.company || savedExtra.company_name || null,
+          service_needed: receiptPayload.service_interest || savedExtra.service_needed || 'Contact Inquiry',
+          comments: receiptPayload.message || null,
           page_submitted_from: pageSubmittedFrom,
           status: 'new',
           score: 10,
-          is_test: isTest,
+          is_test: receiptIsTest,
         },
         { onConflict: 'submission_id', ignoreDuplicates: true }
       );
 
       if (leadError) {
-        console.error('[contact] lead insert failed for submission', submissionId, leadError.message);
+        logger.error(
+          'Contact lead upsert failed',
+          {
+            domain: 'contact',
+            action: 'lead_upsert',
+            submissionId,
+            endpoint: '/api/contact',
+            statusCode: 500,
+          },
+          leadError
+        );
         await supabaseAdmin
           .from('lead_submissions')
           .update({ error_detail: leadError.message.slice(0, 500) })
@@ -189,50 +281,128 @@ export const POST: APIRoute = async ({ request }) => {
         .eq('id', submissionId);
 
       if (statusError) {
-        console.error('[contact] receipt status update failed for submission', submissionId, statusError.message);
+        logger.error(
+          'Contact receipt status update failed',
+          {
+            domain: 'contact',
+            action: 'receipt_status_update',
+            submissionId,
+            endpoint: '/api/contact',
+            statusCode: 500,
+          },
+          statusError
+        );
         return json({ message: 'We could not save your message. Please try again.' }, 500);
       }
     }
 
-    // Customer.io Intake Webhook Dispatch (Stage 2)
-    // Skips duplicate replays and automated test/watchdog traffic
-    const cioWebhookUrl = import.meta.env.CUSTOMER_IO_WEBHOOK_URL;
-    if (!alreadyPersisted && !isTest && cioWebhookUrl) {
+    // Resolve the durable lead identity even for retries; the submission UUID is a different identifier.
+    const { data: savedLead, error: savedLeadError } = await database
+      .from('leads')
+      .select('id')
+      .eq('submission_id', submissionId)
+      .single();
+    if (savedLeadError || !savedLead?.id) {
+      logger.error('Contact lead identity unavailable', {
+        domain: 'contact',
+        action: 'lead_lookup',
+        submissionId,
+        endpoint: '/api/contact',
+        statusCode: 500,
+      });
+      return json({ message: 'We could not confirm your request. Please retry.' }, 500);
+    }
+
+    // Independent persistence and delivery state: a saved lead can safely retry a rejected dispatch.
+    const receiptStore = {
+      async read(): Promise<ReceiptPayload> {
+        const { data: receipt, error } = await database
+          .from('lead_submissions')
+          .select('payload')
+          .eq('id', submissionId)
+          .single();
+        if (error || !receipt) throw new Error('Delivery receipt unavailable');
+        return receipt.payload;
+      },
+      async replace(previous: ReceiptPayload, next: ReceiptPayload) {
+        const { data: changed, error } = await database
+          .from('lead_submissions')
+          .update({ payload: next })
+          .eq('id', submissionId)
+          .eq('payload', JSON.stringify(previous))
+          .select('id');
+        if (error) throw new Error('Delivery receipt could not be updated');
+        return changed?.length === 1;
+      },
+    };
+    const delivery: Record<string, string> = {};
+    if (!receiptIsTest) {
       try {
-        const cioPayload = {
-          name: name || '',
-          email: email || '',
-          phone: phone || '',
-          company: company || '',
-          service: serviceInterest || 'General Inquiry',
-          message: message || '',
-          inquiry: message || '',
-          source_page: pageSubmittedFrom || '/contact',
-          submission_id: submissionId,
-          lead_id: submissionId,
-          form_type: String(otherData.form_type || 'contact_us'),
-          is_test: false,
-          idempotency_key: idempotencyKey || submissionId,
-        };
+        const cioWebhookUrl = import.meta.env.CUSTOMER_IO_WEBHOOK_URL;
+        if (cioWebhookUrl) {
+          const storedExtra = (receiptPayload.extra || {}) as Record<string, unknown>;
+          const cioPayload = {
+            name: receiptPayload.name || '',
+            email: receiptPayload.email,
+            phone: receiptPayload.phone || '',
+            company: receiptPayload.company || '',
+            service: receiptPayload.service_interest || 'General Inquiry',
+            message: receiptPayload.message || '',
+            inquiry: receiptPayload.message || '',
+            source_page: storedExtra.page || pageSubmittedFrom,
+            submission_id: submissionId,
+            lead_id: savedLead.id,
+            form_type: storedExtra.form_type || 'contact_us',
+            is_test: false,
+            idempotency_key: submissionId,
+          };
+          delivery.webhook = await deliverWithReceipt(receiptStore, 'webhook', () =>
+            fetch(cioWebhookUrl, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(cioPayload),
+              redirect: 'error',
+              signal: AbortSignal.timeout(10_000),
+            })
+          );
+        } else delivery.webhook = 'not_configured';
 
-        const cioRes = await fetch(cioWebhookUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(cioPayload),
+        // The existing server-intake Pipelines source identifies the person before the canonical event.
+        // The welcome/nurture campaign remains draft until separately reviewed and activated.
+        const writeKey = import.meta.env.CIO_CDP_WRITE_KEY;
+        if (writeKey && delivery.webhook !== 'in_progress') {
+          const endpoint =
+            import.meta.env.CUSTOMER_IO_CDP_REGION === 'eu'
+              ? 'https://cdp-eu.customer.io/v1/batch'
+              : 'https://cdp.customer.io/v1/batch';
+          delivery.pipeline = await deliverWithReceipt(receiptStore, 'pipeline', () =>
+            fetch(endpoint, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'X-Strict-Mode': '1',
+                Authorization: `Basic ${Buffer.from(`${writeKey}:`).toString('base64')}`,
+              },
+              body: JSON.stringify(pipelineBatch(submissionId, receiptPayload, new Date().toISOString(), savedLead.id)),
+              redirect: 'error',
+              signal: AbortSignal.timeout(10_000),
+            })
+          );
+        } else delivery.pipeline = writeKey ? 'in_progress' : 'not_configured';
+      } catch (deliveryErr) {
+        // Preserve the successful intake, and surface recoverable dispatch status without exposing secrets.
+        delivery.status = 'needs_review';
+        logger.warn('Contact delivery journal requires review', {
+          domain: 'contact',
+          action: 'delivery_dispatch',
+          submissionId,
+          errorName: deliveryErr instanceof Error ? deliveryErr.name : 'UnknownError',
         });
-
-        if (!cioRes.ok) {
-          console.warn('[contact] Customer.io webhook returned non-200 status:', cioRes.status);
-        } else {
-          console.log('[contact] Customer.io webhook triggered successfully for submission', submissionId);
-        }
-      } catch (cioErr) {
-        console.warn('[contact] Customer.io dispatch note (lead saved to database):', cioErr);
       }
     }
 
     // Best-effort SMTP internal notification as fallback, only for the first persisted copy
-    if (!alreadyPersisted && import.meta.env.SMTP_HOST && import.meta.env.SMTP_USER) {
+    if (!alreadyPersisted && !receiptIsTest && import.meta.env.SMTP_HOST && import.meta.env.SMTP_USER) {
       try {
         const transporter = nodemailer.createTransport({
           host: import.meta.env.SMTP_HOST,
@@ -276,13 +446,55 @@ export const POST: APIRoute = async ({ request }) => {
           `,
         });
       } catch (mailErr) {
-        console.warn('SMTP Notification note (lead saved to database):', mailErr);
+        logger.warn('SMTP fallback notification failed after lead persistence', {
+          domain: 'contact',
+          action: 'smtp_fallback',
+          submissionId,
+          errorName: mailErr instanceof Error ? mailErr.name : 'UnknownError',
+        });
       }
     }
 
-    return json({ message: 'Thanks! We received your message.', submission_id: submissionId, duplicate: alreadyPersisted }, 200);
+    logger.info('Contact submission processed', {
+      domain: 'contact',
+      action: 'submission_completed',
+      submissionId,
+      duplicate: alreadyPersisted,
+      isTest: receiptIsTest,
+      sourcePath: pageSubmittedFrom,
+      deliveryWebhook: delivery.webhook,
+      deliveryPipeline: delivery.pipeline,
+    });
+
+    if (
+      contentType.includes('application/x-www-form-urlencoded') &&
+      request.headers.get('accept')?.includes('text/html')
+    ) {
+      return new Response(null, { status: 303, headers: { Location: '/thank-you' } });
+    }
+
+    return json(
+      {
+        message: 'Thanks! We received your message.',
+        submission_id: submissionId,
+        is_test: receiptIsTest,
+        duplicate: !inserted,
+        delivery,
+      },
+      200
+    );
   } catch (error) {
-    console.error('Contact Form Error:', error);
+    logger.error(
+      'Unhandled contact form error',
+      {
+        domain: 'contact',
+        action: 'unhandled_exception',
+        endpoint: '/api/contact',
+        statusCode: 500,
+      },
+      error
+    );
+    Sentry.captureException(error);
     return json({ message: 'Failed to send message' }, 500);
   }
 };

@@ -1,0 +1,2 @@
+-- Superseded by ../migrations/20261105091845_restrict_reporting_view_access.sql.
+-- Apply that migration through the reviewed deployment process.
