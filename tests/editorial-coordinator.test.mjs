@@ -168,3 +168,31 @@ test('bare Edit closes approval until verified notes, review and a fresh copy', 
   await flow.reply('x', replyFor(fresh, 'Publish'));
   await flow.publish('x');
 });
+
+test('owner change during copy delivery cannot bind the receipt to another principal', async (t) => {
+  const { flow, api, outbox } = setup(t);
+  const owner = api.owner;
+  const send = api.sendCopy;
+  api.sendCopy = async (copy) => {
+    const receipt = send(copy);
+    api.owner = 'replacement-owner';
+    return receipt;
+  };
+  await flow.start('x');
+  await assert.rejects(() => flow.send('x'));
+  assert.equal(outbox.length, 1);
+  assert.equal(outbox[0].owner, owner);
+  assert.equal(flow.get('x').status, 'delivery_pending');
+  assert.equal(flow.get('x').delivery, undefined);
+});
+
+test('a prior owner approval cannot authorize release after the configured owner changes', async (t) => {
+  const { flow, api, replyFor, live } = setup(t);
+  await flow.start('x');
+  await flow.send('x');
+  await flow.reply('x', replyFor(flow.get('x'), 'Publish'));
+  api.owner = 'replacement-owner';
+  await assert.rejects(() => flow.publish('x'));
+  assert.equal(live.size, 0);
+  assert.equal(flow.get('x').status, 'approved');
+});

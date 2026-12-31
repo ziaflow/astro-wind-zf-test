@@ -82,10 +82,11 @@ export function coordinator(file, adapters) {
   }
   // Reserve each external effect before invoking its adapter. An uncertain result
   // stays reserved for reconciliation, including after process restart.
-  function reserve(id, expected, pending) {
+  function reserve(id, expected, pending, validate = () => {}) {
     return atomic(() => {
       const s = get(id);
       assert.equal(s.status, expected);
+      validate(s);
       s.status = pending;
       save(s);
       return s;
@@ -116,6 +117,8 @@ export function coordinator(file, adapters) {
       return get(id);
     },
     async send(id) {
+      const owner = adapters.owner;
+      string(owner);
       const s = reserve(id, 'ready', 'delivery_pending');
       const staged = await adapters.stageDraft(structuredClone({ id, article: s.article, revision: s.revision }));
       fields(staged, 'draftId cmsRevision article');
@@ -125,12 +128,15 @@ export function coordinator(file, adapters) {
       s.cmsRevision = staged.cmsRevision;
       const sent = adapters.now();
       const expires = sent + 86400000;
+      assert.equal(adapters.owner, owner);
       const receipt = await adapters.sendCopy(
-        structuredClone({ article: s.article, revision: s.revision, owner: adapters.owner, expires })
+        structuredClone({ article: s.article, revision: s.revision, owner, expires })
       );
+      // A changed owner cannot inherit the delivery receipt sent to the prior principal.
+      assert.equal(adapters.owner, owner);
       fields(receipt, 'thread message');
       Object.values(receipt).forEach(string);
-      s.delivery = { ...receipt, owner: adapters.owner, sent, expires };
+      s.delivery = { ...receipt, owner, sent, expires };
       s.status = 'awaiting_owner';
       save(s);
     },
@@ -175,8 +181,10 @@ export function coordinator(file, adapters) {
       return state.status;
     },
     async publish(id) {
-      const s = reserve(id, 'approved', 'release_pending');
-      assert.equal(s.approval.revision, s.revision);
+      const s = reserve(id, 'approved', 'release_pending', (state) => {
+        assert.equal(state.approval.revision, state.revision);
+        assert.equal(state.approval.owner, adapters.owner);
+      });
       const expected = { id, cmsRevision: s.cmsRevision, revision: s.revision, article: s.article };
       const origin = new URL(adapters.site);
       assert.equal(origin.protocol, 'https:');
