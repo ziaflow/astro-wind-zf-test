@@ -34,7 +34,8 @@ for (const name of ['sync-google-metrics', 'sync-customerio']) {
     assert.equal((await invoke()).status, 401);
     assert.equal((await invoke('Bearer wrong')).status, 401);
     assert.equal(calls, 0);
-    assert.equal((await invoke('Bearer test-secret')).status, 200);
-    assert.equal(calls, 1);
+    const retired = name === 'sync-google-metrics';
+    assert.equal((await invoke('Bearer test-secret')).status, retired ? 410 : 200);
+    assert.equal(calls, retired ? 0 : 1);
   });
 }
