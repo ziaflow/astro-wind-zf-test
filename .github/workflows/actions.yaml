@@ -189,3 +189,5 @@ jobs:
       - run: node --test tests/ci-suites.test.mjs
       - name: Verify passive bridge diagnostics offline
         run: node --test tests/bridge-diagnostics.test.mjs
+      - name: Verify Bing writer offline
+        run: node --test tests/bing-metrics-sync.test.mjs tests/sync-all-metrics.test.mjs
