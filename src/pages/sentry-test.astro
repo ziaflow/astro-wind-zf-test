@@ -1,6 +1,10 @@
 ---
 import Layout from '~/layouts/PageLayout.astro';
 
+export const prerender = false;
+
+if (!import.meta.env.DEV) return new Response(null, { status: 404 });
+
 const metadata = {
   title: 'Sentry Verification Test',
   robots: {

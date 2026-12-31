@@ -5,6 +5,8 @@ import { logger } from '~/utils/sentry-logger';
 export const prerender = false;
 
 export const POST: APIRoute = async ({ request }) => {
+  if (!import.meta.env.DEV) return new Response(null, { status: 404 });
+
   const url = new URL(request.url);
   const type = url.searchParams.get('type') || 'info';
 
@@ -48,7 +50,6 @@ export const POST: APIRoute = async ({ request }) => {
     domain: 'test',
     action: 'health_check',
     endpoint: '/api/sentry-test',
-    clientIp: request.headers.get('x-forwarded-for') || '127.0.0.1',
   });
 
   return new Response(JSON.stringify({ status: 'info_logged' }), {
