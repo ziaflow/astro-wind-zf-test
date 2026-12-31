@@ -28,6 +28,12 @@ export function select(event, diff) {
   }
   return [...selected];
 }
+export function studioLockChanged(event, diff) {
+  return (
+    event === 'pull_request' &&
+    (!diff || !diff.endsWith('\0') || diff.split('\0').includes('studio-gemini-blog/package-lock.json'))
+  );
+}
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { GITHUB_EVENT_NAME: event, BASE_SHA, HEAD_SHA, GITHUB_OUTPUT } = process.env;
   let diff;
@@ -42,4 +48,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   }
   const selected = select(event, diff);
   for (const suite of suites) appendFileSync(GITHUB_OUTPUT, suite + '=' + selected.includes(suite) + '\n');
+  appendFileSync(GITHUB_OUTPUT, 'studio_lock=' + studioLockChanged(event, diff) + '\n');
 }
