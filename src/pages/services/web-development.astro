@@ -1,4 +1,5 @@
 ---
+import CommercePlatformLinks from '@/components/services/commerce-platform-links.astro';
 import KairoServicePage from '@/components/services/kairo-service-page.astro';
 
 export const prerender = true;
@@ -91,4 +92,6 @@ export const prerender = true;
         'Forms submit to server endpoints that log an atomic receipt in Supabase, then trigger webhooks to your CRM or email provider. If a webhook fails, the record is saved for manual recovery.',
     },
   ]}
-/>
+>
+  <CommercePlatformLinks slot="platform-links" siteType="web" />
+</KairoServicePage>

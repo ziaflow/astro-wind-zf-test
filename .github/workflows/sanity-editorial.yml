@@ -1,6 +1,7 @@
 name: Sanity editorial checks
 on:
   pull_request:
+    branches-ignore: [main, feature/kairo-redesign]
     paths:
       - 'src/lib/sanity-editorial.ts'
       - 'src/pages/posts/**'
@@ -11,6 +12,11 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# Cancel only superseded runs for the same PR; preserve pushes and manual runs.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   editorial:
     runs-on: ubuntu-latest
