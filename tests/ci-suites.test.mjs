@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { select, studioLockChanged, suites } from '../scripts/ci-suites.mjs';
+import { mcpFoundryChanged, select, studioLockChanged, suites } from '../scripts/ci-suites.mjs';
 test('PR suite selection and full verification fallback', () => {
   const route = (path) => select('pull_request', 'M\0' + path + '\0');
   assert.deepEqual(route('docs/guide.md'), []);
@@ -33,4 +33,22 @@ test('Studio build gate selects lockfile changes and fails safely on unknown PR 
   assert.equal(studioLockChanged('pull_request', 'M\0studio-gemini-blog/schemaTypes/postType.ts\0'), false);
   assert.equal(studioLockChanged('pull_request', undefined), true);
   assert.equal(studioLockChanged('push', 'M\0' + lock + '\0'), false);
+});
+
+test('MCP Foundry gate selects nested changes and fails safely on unavailable PR comparison', () => {
+  for (const path of [
+    'mcp-foundry/package.json',
+    'mcp-foundry/package-lock.json',
+    'mcp-foundry/src/index.js',
+    'mcp-foundry/tests/offline.test.mjs',
+  ])
+    assert.equal(mcpFoundryChanged('pull_request', 'M\0' + path + '\0'), true);
+  assert.equal(mcpFoundryChanged('pull_request', 'D\0mcp-foundry/src/index.js\0'), true);
+  assert.equal(mcpFoundryChanged('pull_request', 'R100\0old\0mcp-foundry/src/index.js\0'), true);
+  assert.equal(mcpFoundryChanged('pull_request', 'R100\0mcp-foundry/src/index.js\0new\0'), true);
+  for (const path of ['README.md', 'package-lock.json', 'studio-gemini-blog/package-lock.json', 'mcp-foundryish/a'])
+    assert.equal(mcpFoundryChanged('pull_request', 'M\0' + path + '\0'), false);
+  assert.equal(mcpFoundryChanged('pull_request', undefined), true);
+  assert.equal(mcpFoundryChanged('pull_request', 'M\0README.md'), true);
+  assert.equal(mcpFoundryChanged('push', 'M\0mcp-foundry/package-lock.json\0'), false);
 });

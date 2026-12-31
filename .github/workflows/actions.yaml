@@ -27,6 +27,7 @@ jobs:
       routing: ${{ steps.select.outputs.routing }}
       editorial: ${{ steps.select.outputs.editorial }}
       studio_lock: ${{ steps.select.outputs.studio_lock }}
+      mcp_foundry: ${{ steps.select.outputs.mcp_foundry }}
       contact: ${{ steps.select.outputs.contact }}
       reporting: ${{ steps.select.outputs.reporting }}
       clarity: ${{ steps.select.outputs.clarity }}
@@ -214,3 +215,19 @@ jobs:
       - run: node --test tests/ci-suites.test.mjs
       - name: Verify passive bridge diagnostics offline
         run: node --test tests/bridge-diagnostics.test.mjs
+      - name: Verify MCP Foundry dependencies and syntax
+        if: needs.route.outputs.mcp_foundry == 'true'
+        working-directory: mcp-foundry
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm ls --all
+          node --check src/index.js
+      - name: Run MCP Foundry synthetic compatibility checks offline
+        if: needs.route.outputs.mcp_foundry == 'true'
+        working-directory: mcp-foundry
+        run: |
+          fixture_home=$(mktemp -d "$RUNNER_TEMP/mcp-smoke.XXXXXX")
+          trap 'rm -rf "$fixture_home"' EXIT
+          sudo -n unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- env -i \
+            PATH="$PATH" HOME="$fixture_home" CI=true \
+            node --test tests/offline.test.mjs
