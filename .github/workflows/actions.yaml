@@ -186,6 +186,6 @@ jobs:
           cache: 'npm'
       - run: npm ci
       - run: npm run check
-      - run: node --test tests/ci-suites.test.mjs
+      - run: node --test tests/ci-suites.test.mjs tests/sentry-development-only.test.mjs
       - name: Verify passive bridge diagnostics offline
         run: node --test tests/bridge-diagnostics.test.mjs
