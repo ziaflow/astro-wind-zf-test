@@ -71,3 +71,10 @@ test('post and author definitions compile through the installed Sanity schema co
   assert.equal(compiled.get('post').fields.find((field) => field.name === 'authors').type.name, 'array');
   assert.ok(compiled.get('author').fields.some((field) => field.name === 'bio'));
 });
+
+test('new posts start with Jeremy’s existing reference and non-passing editorial checks', () => {
+  assert.equal(postType.initialValue.authors[0]._ref, '414218e0-bad0-4713-b24f-8b3dce44c2c0');
+  assert.match(postType.initialValue.editorNotes, /Rendered preview: PENDING \| Live page: PENDING/);
+  assert.equal(postType.initialValue.publishedAt, undefined);
+  assert.equal(field('tags').of[0].type, 'string');
+});

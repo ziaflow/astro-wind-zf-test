@@ -4,6 +4,20 @@ export const postType = defineType({
   name: 'post',
   title: 'Blog Post',
   type: 'document',
+  initialValue: {
+    authors: [
+      {_type: 'reference', _key: 'jeremy-sanchez', _ref: '414218e0-bad0-4713-b24f-8b3dce44c2c0'},
+    ],
+    editorNotes: [
+      'Confirm Jeremy actually authored this post; replace the default for other authors.',
+      'Reader question and existing URL checked:',
+      'Original value and claim evidence (primary source + date, or illustrative):',
+      'Draft: PENDING | Rendered preview: PENDING | Live page: PENDING',
+      'Preview URL and evidence (canonical, title/H1, alt, links, Article JSON-LD):',
+      'Human approval (exact Sanity revision, editor and date):',
+      'Live evidence (HTTP, indexability, canonical, sitemap):',
+    ].join('\n'),
+  },
   description:
     'Editorial checklist: verify real experience, claims and sources, useful internal links, author accuracy, image alt text, metadata and dates. Record evidence or not-applicable decisions in Editor Notes; approval is a human decision.',
   fields: [
@@ -18,6 +32,8 @@ export const postType = defineType({
       title: 'Slug',
       type: 'slug',
       options: {source: 'title'},
+      description:
+        'Use an evergreen slug for new posts. Preserve published URLs unless a redirect is approved.',
       validation: (rule) => rule.required(),
     }),
     defineField({
@@ -52,6 +68,8 @@ export const postType = defineType({
       name: 'authors',
       title: 'Authors',
       type: 'array',
+      description:
+        'Confirm the actual author before publishing; change the default for other writers.',
       of: [defineArrayMember({type: 'reference', to: [{type: 'author'}]})],
     }),
     defineField({
@@ -59,6 +77,15 @@ export const postType = defineType({
       title: 'Category',
       type: 'string',
       description: 'e.g., Marketing Automation, SEO, Web Development',
+    }),
+    defineField({
+      name: 'tags',
+      title: 'Topic tags',
+      type: 'array',
+      of: [defineArrayMember({type: 'string'})],
+      options: {layout: 'tags'},
+      description: 'Reader-facing labels for this article, not meta keywords.',
+      validation: (rule) => rule.unique(),
     }),
     defineField({
       name: 'body',
@@ -180,14 +207,14 @@ export const postType = defineType({
       type: 'text',
       rows: 4,
       description:
-        'Review first-hand experience and limitations; claim evidence and primary sources; helpful internal links and working destinations; real authors/credentials; image meaning and alt text; title/description; headings; publication/review dates. Record fixes, evidence links or N/A. No fixed link count, authority score, original-visual requirement or all-boxes approval rule.',
+        'Record primary sources or label illustrations. Keep draft, rendered preview and live checks separate and unverified checks pending. Human approval applies to the exact revision. Do not paste confidential material.',
     }),
     defineField({
       name: 'targetKeywords',
       title: 'Target Search Keywords',
       type: 'array',
       of: [{type: 'string'}],
-      description: 'Search queries targeted for Google Search Console & Copilot citations.',
+      description: 'Internal research notes only. These do not become HTML meta keywords.',
     }),
   ],
 })
